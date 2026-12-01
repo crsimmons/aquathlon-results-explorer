@@ -1,0 +1,36 @@
+# Aquathlon results explorer
+
+A static explorer for the age-group results published in this repository. The site has no database, backend, API keys, or user accounts.
+
+- **Athlete rankings:** golds first, then silvers, bronzes, fourths, and counts at every lower placing in order. Exact ties share a rank. Nation, sex, and latest recorded age group define the ranking field. Name search finds athletes within that field without changing their rank.
+- **Category depth:** the top four category finishers’ places against the event’s full timed age-group field, or within the Female or Open division. The app compares recorded finish times on the same course and date, excludes non-finishers and invalid times, and gives equal times the same place. This is a derived comparison, not an official overall result.
+
+## Run locally
+
+Use Node.js 22 or later. No dependencies to install.
+
+```sh
+npm test
+npm run build
+python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
+```
+
+Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
+
+## Update results
+
+Put a file named `aquathlon-YYYY.jsonl` in [`results/`](results/), with one World Triathlon program object per line, as produced by the [results downloader](https://github.com/crsimmons/aquathlon-results). The build detects all matching years automatically; the selector defaults to the newest one. Use the year’s existing filename to replace a snapshot. The explorer reads individual `Female AG` and `Open AG` programs and ignores other races. Only the fields used by the explorer are written to `dist/data/`; the raw exports are not served by the app.
+
+## Deploy to Cloudflare Pages
+
+In Cloudflare, go to **Workers & Pages** and [import this GitHub repository as a Pages project](https://developers.cloudflare.com/pages/get-started/git-integration/). Use these settings:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | Repository root (leave blank) |
+| Framework preset | None |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+
+Use the v3 build image (Node.js 22 by default), or set `NODE_VERSION` to `22` if the project uses an older image. No Pages Functions, Wrangler config, or GitHub Actions workflow is needed. Commit the source and JSONL files, not `dist/`. Pages rebuilds when changes are pushed to the configured branch.

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore aquathlon age-group rankings and see how category leaders finished against the rest of the field.">
+  <meta name="theme-color" content="#123a43">
+  <title>Aquathlon results explorer</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to results</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <div class="brand"><img src="./mark.svg" alt="" width="32" height="32">Aquathlon results explorer</div>
+      <label class="season">Year
+        <select id="year" disabled><option>Loading…</option></select>
+      </label>
+    </div>
+  </header>
+  <nav class="view-nav" aria-label="Results views">
+    <div class="wrap">
+      <a href="?" data-view="rankings" aria-current="page">Athlete rankings</a>
+      <a href="?view=depth" data-view="depth">Category depth</a>
+    </div>
+  </nav>
+  <main class="wrap" id="main" tabindex="-1">
+    <div id="notice" class="notice">
+      <p id="notice-message" role="status">Loading results…</p>
+      <button type="button" id="retry" hidden>Try again</button>
+    </div>
+    <section id="rankings" aria-labelledby="rank-heading" hidden>
+      <h1 id="rank-heading">Athlete rankings</h1>
+      <p class="intro">Ranked by golds, then silvers, bronzes and counts of each lower finish in order.</p>
+      <div class="filters">
+        <label>Nation<select id="nation"></select></label>
+        <label>Sex<select id="sex"></select></label>
+        <label>Latest age group<select id="age"></select></label>
+        <label class="search">Athlete name<input type="search" id="search" placeholder="Find an athlete" autocomplete="off"></label>
+      </div>
+      <div class="result-line">
+        <p id="rank-summary" role="status"></p>
+        <button id="clear" class="text-button" type="button" hidden>Clear filters</button>
+      </div>
+      <div id="rank-empty" class="empty" hidden>No ranked athletes match these filters.</div>
+      <div class="table-frame" id="rank-table" hidden>
+        <table class="ranks">
+          <caption class="sr-only">Athlete rankings by age-group finishes</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="rank-col">Rank</th>
+              <th scope="col">Athlete</th>
+              <th scope="col" class="place-col" aria-label="Gold"><span class="place gold"><span class="full-place">Gold</span><span class="short-place" aria-hidden="true">1st</span></span></th>
+              <th scope="col" class="place-col" aria-label="Silver"><span class="place silver"><span class="full-place">Silver</span><span class="short-place" aria-hidden="true">2nd</span></span></th>
+              <th scope="col" class="place-col" aria-label="Bronze"><span class="place bronze"><span class="full-place">Bronze</span><span class="short-place" aria-hidden="true">3rd</span></span></th>
+              <th scope="col" class="place-col"><span class="place fourth">4th</span></th>
+            </tr>
+          </thead>
+          <tbody id="rank-rows"></tbody>
+        </table>
+      </div>
+      <div id="pager" class="pager" hidden>
+        <button type="button" id="previous">Previous</button>
+        <span id="page-info"></span>
+        <button type="button" id="next">Next</button>
+      </div>
+      <details class="method">
+        <summary>How rankings work</summary>
+        <p>Each athlete’s published age-group placings count across the events in this year’s dataset. Athletes with identical counts at every placing share a rank. Select an athlete to see all recorded results, including finishes below fourth.</p>
+        <p>Nation, sex and age group come from the athlete’s latest recorded race in the selected year. Those filters rank athletes within the selected group. A name search does not change their ranks.</p>
+      </details>
+    </section>
+    <section id="depth" aria-labelledby="depth-heading" hidden>
+      <h1 id="depth-heading">Category depth</h1>
+      <p class="intro">Compare each category’s top four with the event’s age-group field by finish time.</p>
+      <div class="filters depth-filters">
+        <label>Event<select id="event"></select></label>
+        <label>Comparison field<select id="field">
+          <option value="">All age-group finishers</option>
+          <option value="female">Female division</option>
+          <option value="open">Open division</option>
+        </select></label>
+      </div>
+      <div id="depth-results"></div>
+      <details class="method">
+        <summary>How overall places are calculated</summary>
+        <p>Overall place is calculated by recorded finish time, not an official placing. Only age-group finishers with a valid time on the same date and listed course count. Equal recorded times share an overall place.</p>
+        <p>For example, 12 / 180 means 12th of 180 timed finishers in the selected field. Shorter bars are closer to the front. These ranks show how the leaders placed on the day, not how hard the course was.</p>
+      </details>
+    </section>
+    <footer id="coverage" class="coverage" hidden>
+      <details>
+        <summary id="coverage-summary"></summary>
+        <ul id="source-events"></ul>
+      </details>
+      <p>Created by Colin Simmons · © 2026 · <a href="https://github.com/crsimmons/aquathlon-results-explorer">GitHub repository</a></p>
+    </footer>
+  </main>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="dialog-top">
+      <div>
+        <h2 id="detail-title"></h2>
+        <p id="detail-meta"></p>
+      </div>
+      <form method="dialog"><button autofocus>Close</button></form>
+    </div>
+    <ul id="detail-results" class="race-list"></ul>
+  </dialog>
+  <noscript><p class="wrap">Enable JavaScript to explore the results.</p></noscript>
+</body>
+</html>
