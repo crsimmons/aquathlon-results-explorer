@@ -66,11 +66,30 @@ test('compares every placing, preserves exact ties, uses latest metadata and exc
   const search = rankAthletes(athletes, { query: 'ana silva' });
   assert.equal(search.fieldSize, 4);
   assert.equal(search.matches[0].rank, 3);
+  assert.deepEqual(search.matches[0].tieBreak, { place: 5, count: 0, higherCount: 1, higherRank: 1 });
   const filtered = rankAthletes(athletes, { noc: 'ESP', sex: 'male', age: '30–34' });
   assert.equal(filtered.fieldSize, 1);
   assert.equal(filtered.matches[0].rank, 1);
+  assert.equal(filtered.matches[0].tieBreak, null);
   assert.equal(filtered.matches[0].finishes, 2);
   assert.equal(rankAthletes(athletes, { age: '25–29' }).fieldSize, 0);
+});
+
+test('reports the first hidden difference against the next higher rank for everyone tied at the lower rank', () => {
+  const people = [
+    { id: 1, name: 'Ace', counts: new Map([[2, 1], [5, 2], [6, 1]]) },
+    { id: 2, name: 'Bea', counts: new Map([[2, 1], [5, 1], [7, 1]]) },
+    { id: 3, name: 'Cy', counts: new Map([[2, 1], [5, 1], [7, 1]]) },
+    { id: 4, name: 'Dan', counts: new Map([[2, 1], [5, 1]]) },
+    { id: 5, name: 'Eve', counts: new Map([[4, 1], [5, 2]]) },
+  ];
+  const { matches } = rankAthletes(people);
+  assert.deepEqual(matches.map(({ rank, tieBreak }) => [rank, tieBreak?.place ?? null]), [
+    [1, null], [2, 5], [2, 5], [4, 7], [5, null],
+  ]);
+  assert.deepEqual(matches[3].tieBreak, { place: 7, count: 0, higherCount: 1, higherRank: 2 });
+  assert.deepEqual(rankAthletes(people, { query: 'cy' }).matches[0].tieBreak,
+    { place: 5, count: 1, higherCount: 2, higherRank: 1 });
 });
 
 test('converts finish times to comparable values without treating invalid times as fast finishes', () => {

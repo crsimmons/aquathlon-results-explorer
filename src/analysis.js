@@ -49,19 +49,26 @@ export function rankAthletes(athletes, { noc = '', sex = '', age = '', query = '
     (!noc || athlete.noc === noc) && (!sex || (athlete.sex ?? 'unknown') === sex) && (!age || athlete.age === age)
   );
   const positions = [...new Set(field.flatMap((person) => [...person.counts.keys()]))].sort((a, b) => a - b);
-  function compareCounts(a, b) {
-    for (const position of positions) {
-      const diff = (b.counts.get(position) ?? 0) - (a.counts.get(position) ?? 0);
-      if (diff) return diff;
-    }
-    return 0;
-  }
-  field.sort((a, b) => compareCounts(a, b) || compareLabels(a.name, b.name) || a.id - b.id);
+  const countAt = (athlete, place) => athlete.counts.get(place) ?? 0;
+  const firstDifference = (a, b) => positions.find((place) => countAt(a, place) !== countAt(b, place));
+  field.sort((a, b) => {
+    const place = firstDifference(a, b);
+    return place === undefined ? compareLabels(a.name, b.name) || a.id - b.id
+      : countAt(b, place) - countAt(a, place);
+  });
   const name = fold(query);
   let rank = 0;
+  let tieBreak = null;
   const matches = field.flatMap((athlete, index) => {
-    if (!index || compareCounts(athlete, field[index - 1])) rank = index + 1;
-    return fold(athlete.name).includes(name) ? [{ ...athlete, rank }] : [];
+    const higher = field[index - 1];
+    const place = higher && firstDifference(athlete, higher);
+    if (!higher || place !== undefined) {
+      tieBreak = place > 4
+        ? { place, count: countAt(athlete, place), higherCount: countAt(higher, place), higherRank: rank }
+        : null;
+      rank = index + 1;
+    }
+    return fold(athlete.name).includes(name) ? [{ ...athlete, rank, tieBreak }] : [];
   });
   return { matches, fieldSize: field.length };
 }

@@ -171,13 +171,16 @@ function renderRanks() {
   $('previous').setAttribute('aria-disabled', String(page <= 1));
   $('next').setAttribute('aria-disabled', String(page >= pages));
   $('page-info').textContent = `Page ${number(page)} of ${number(pages)}`;
-  $('rank-rows').replaceChildren(...matches.slice(start, start + pageSize).map((athlete) => {
+  $('rank-rows').replaceChildren(...matches.slice(start, start + pageSize).map((athlete, index) => {
     const tr = element('tr');
     const rank = element('td', number(athlete.rank), 'rank-number');
     const name = element('th', undefined, 'athlete');
     name.scope = 'row';
     const meta = [athlete.noc || 'Nation unknown', athlete.age, divisionLabel(athlete.division)];
     name.append(action(athlete.name, () => showAthlete(athlete), 'athlete-button'), element('span', meta.join(' · '), 'athlete-meta'));
+    if (athlete.tieBreak && (index === 0 || matches[start + index - 1].rank !== athlete.rank)) {
+      name.append(element('span', tieBreakLabel(athlete.tieBreak), 'rank-reason'));
+    }
     tr.append(rank, name);
     for (const position of [1, 2, 3, 4]) {
       const count = athlete.counts.get(position) ?? 0;
@@ -216,72 +219,123 @@ function renderDepth() {
     container.replaceChildren(element('p', event ? 'No age-group categories in this field.' : 'No age-group events in this year’s results.', 'empty'));
     return;
   }
-  container.replaceChildren(...groups.map((group) => depthTable(group, event)));
+  container.replaceChildren(...groups.map((group) => depthChart(group, event)));
 }
 
-function depthTable(group, event) {
+function depthChart(group, event) {
   const section = element('section', undefined, 'depth-group');
   const info = element('div', undefined, 'depth-info');
   const heading = group.course ? distanceLabel(group.course) : 'Unverified course';
   info.append(element('h2', heading), element('p', group.date ? dateLabel(group.date) : 'Course or race date not recorded'));
-  const field = group.course ? countLabel(group.fieldSize, 'timed finisher') : 'Overall places unavailable';
-  info.append(element('p', field, 'field-count'));
   section.append(info);
-  if (group.course && group.placed > group.fieldSize) {
-    section.append(element('p', `${countLabel(group.placed - group.fieldSize, 'finisher')} without a valid time excluded from overall places.`, 'muted'));
+
+  const total = group.fieldSize;
+  const field = total ? `Overall place out of ${countLabel(total, 'timed finisher')}`
+    : group.course ? 'No timed finishers to compare' : 'Overall places unavailable';
+  section.append(element('p', field, 'field-count'));
+  if (group.course && group.placed > total) {
+    section.append(element('p', `${countLabel(group.placed - total, 'finisher')} without a valid time excluded from overall places.`, 'depth-note'));
   }
-  const frame = element('div', undefined, 'table-frame');
-  const table = element('table', undefined, 'depth-table');
-  table.append(element('caption', `Overall age-group places at ${event.name}: ${heading}`, 'sr-only'));
-  const header = table.createTHead().insertRow();
-  for (const [index, label] of ['Category', ...places].entries()) {
-    const th = element('th');
-    th.scope = 'col';
-    if (index) th.append(element('span', label, `place ${placeClasses[index - 1]}`));
-    else th.textContent = label;
-    header.append(th);
+  if (total) {
+    section.append(element('p', 'Markers 1–4 show category places. Select an overall place for athlete details.', 'depth-note'));
   }
-  const body = table.createTBody();
+
+  const frame = element('div', undefined, `table-frame depth-frame${total ? '' : ' depth-unranked'}`);
+  if (total) {
+    const header = element('div', undefined, 'depth-grid depth-header');
+    header.setAttribute('aria-hidden', 'true');
+    const axis = element('div', undefined, 'depth-axis');
+    axis.append(element('span', '1st (fastest)'));
+    if (total > 1) axis.append(element('span', ordinal(total)));
+    header.append(element('span', 'Category', 'depth-category-label'), axis, element('span', 'Overall place', 'depth-column-label'));
+    frame.append(header);
+  }
+  const list = element('ul', undefined, 'depth-rows');
+  list.setAttribute('role', 'list');
   for (const { program, finishes, top } of group.categories) {
-    const tr = body.insertRow();
-    const name = element('th', undefined, 'category');
-    name.scope = 'row';
-    name.append(element('span', `${program.age} ${divisionLabel(program.division)}`), element('span', countLabel(finishes, 'finisher'), 'category-size'));
-    tr.append(name);
-    top.forEach((results, index) => {
-      const td = tr.insertCell();
-      if (!results.length) {
-        const dash = element('span', '—', 'no-place');
-        dash.setAttribute('aria-hidden', 'true');
-        td.append(dash, element('span', 'No result', 'sr-only'));
-      }
-      for (const result of results) {
-        const button = action(undefined, () => showDepthResult(result, program, event, group.fieldSize), `depth-result ${placeClasses[index]}`);
-        button.setAttribute('aria-label', `${result.name}, ${result.overall === null ? 'overall place unavailable' : `${result.overall} of ${group.fieldSize} timed finishers`}`);
-        const value = element('span', undefined, 'depth-value');
-        if (result.overall === null) value.textContent = 'Not ranked';
-        else value.append(number(result.overall), element('span', ` / ${number(group.fieldSize)}`, 'depth-denominator'));
-        button.append(value, element('span', result.name, 'depth-name'));
-        if (result.overall !== null) {
-          const track = element('span', undefined, 'track');
-          track.setAttribute('aria-hidden', 'true');
-          const progress = group.fieldSize > 1 ? 100 * (result.overall - 1) / (group.fieldSize - 1) : 0;
-          track.style.setProperty('--progress', `${progress}%`);
-          button.append(track);
-        }
-        td.append(button);
-      }
-    });
+    const row = element('li', undefined, 'depth-grid depth-row');
+    const category = element('div', undefined, 'category');
+    category.append(element('h3', `${program.age} ${divisionLabel(program.division)}`), element('span', countLabel(finishes, 'finisher'), 'category-size'));
+    row.append(category);
+    if (total) row.append(depthPlot(top, total));
+    row.append(depthDetails(top, program, event, total));
+    list.append(row);
   }
-  frame.append(table);
+  frame.append(list);
   section.append(frame);
   return section;
+}
+
+function depthPlot(top, total) {
+  const timed = top.flat().flatMap(({ overall }) => overall === null ? [] : [overall]);
+  const plot = element('div', undefined, 'depth-plot');
+  if (!timed.length) {
+    plot.append(element('p', 'No timed top-four finishes', 'depth-no-times'));
+    return plot;
+  }
+  plot.setAttribute('aria-hidden', 'true');
+  const percentage = (place) => total > 1 ? 100 * (place - 1) / (total - 1) : 0;
+  const first = percentage(Math.min(...timed));
+  const last = percentage(Math.max(...timed));
+  const strip = element('div', undefined, 'depth-strip');
+  strip.style.setProperty('--first', `${first}%`);
+  strip.style.setProperty('--last', `${last}%`);
+  if (first !== last) strip.append(element('span', undefined, 'depth-spread'));
+  top.forEach((results, index) => {
+    // Stack tied category places on separate lanes when their overall places differ.
+    const ranks = [...new Set(results.map(({ overall }) => overall).filter((overall) => overall !== null))].sort((a, b) => a - b);
+    for (const rank of ranks.length ? ranks : [null]) {
+      const lane = element('div', undefined, 'depth-lane');
+      if (rank !== null) {
+        const marker = element('span', String(index + 1), `depth-marker ${placeClasses[index]}`);
+        marker.style.setProperty('--at', `${percentage(rank)}%`);
+        lane.append(marker);
+      }
+      strip.append(lane);
+    }
+  });
+  plot.append(strip);
+  return plot;
+}
+
+function depthDetails(top, program, event, total) {
+  const details = element('div', undefined, 'depth-places');
+  top.forEach((results, index) => {
+    const slot = element('div', undefined, 'depth-slot');
+    function resultLabel(result, value) {
+      const badge = element('span', String(index + 1), `depth-badge ${placeClasses[index]}`);
+      badge.setAttribute('aria-hidden', 'true');
+      const place = element('span', value, 'depth-value');
+      place.setAttribute('aria-hidden', 'true');
+      result.append(badge, place);
+    }
+    if (!results.length) {
+      const empty = element('span', undefined, 'depth-missing');
+      resultLabel(empty, '—');
+      empty.append(element('span', `${places[index]}: no result`, 'sr-only'));
+      slot.append(empty);
+    }
+    for (const result of results) {
+      const button = action(undefined, () => showDepthResult(result, program, event, total), 'depth-result');
+      const overall = result.overall === null ? 'overall place unavailable'
+        : `${ordinal(result.overall)} overall of ${countLabel(total, 'timed finisher')}`;
+      button.setAttribute('aria-label', `${places[index]}: ${result.name}, ${overall}`);
+      resultLabel(button, result.overall === null ? 'N/A' : number(result.overall));
+      slot.append(button);
+    }
+    details.append(slot);
+  });
+  return details;
 }
 
 function ordinal(place) {
   const mod = place % 100;
   const suffix = mod >= 11 && mod <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[place % 10] ?? 'th';
   return `${number(place)}${suffix}`;
+}
+
+function tieBreakLabel({ place, count, higherCount, higherRank }) {
+  return `${ordinal(place)}-place finishes: ${number(count)} vs ${number(higherCount)} at rank ${number(higherRank)}`;
 }
 
 function raceItem(result, program, event, comparison) {
@@ -298,21 +352,24 @@ function raceItem(result, program, event, comparison) {
   return item;
 }
 
-function showDetail(title, meta, items) {
+function showDetail(title, meta, items, tieBreak = null) {
   $('detail-title').textContent = title;
   $('detail-meta').textContent = meta;
+  $('detail-rank-reason').hidden = !tieBreak;
+  $('detail-rank-reason').textContent = tieBreak ? tieBreakLabel(tieBreak) : '';
   $('detail-results').replaceChildren(...items);
   $('detail').showModal();
 }
 
 function showAthlete(athlete) {
   const meta = [athlete.nation || athlete.noc || 'Nation unknown', countLabel(athlete.finishes, 'ranked finish', 'ranked finishes')];
-  showDetail(athlete.name, meta.join(' · '), athlete.history.map((result) => raceItem(result, result.program, eventById.get(result.program.event))));
+  const items = athlete.history.map((result) => raceItem(result, result.program, eventById.get(result.program.event)));
+  showDetail(athlete.name, meta.join(' · '), items, athlete.tieBreak);
 }
 
 function showDepthResult(result, program, event, total) {
   const comparison = result.overall === null ? 'Overall place unavailable in this field.'
-    : `${ordinal(result.overall)} of ${number(total)} timed finishers in the selected field.`;
+    : `${ordinal(result.overall)} of ${countLabel(total, 'timed finisher')} in the selected field.`;
   showDetail(result.name, result.nation || result.noc || 'Nation unknown', [raceItem(result, program, event, comparison)]);
 }
 

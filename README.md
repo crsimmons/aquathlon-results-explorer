@@ -2,8 +2,8 @@
 
 A static explorer for the age-group results published in this repository. The site has no database, backend, API keys, or user accounts.
 
-- **Athlete rankings:** golds first, then silvers, bronzes, fourths, and counts at every lower placing in order. Exact ties share a rank. Nation, sex, and latest recorded age group define the ranking field. Name search finds athletes within that field without changing their rank.
-- **Category depth:** the top four category finishers’ places against the event’s full timed age-group field, or within the Female or Open division. The app compares recorded finish times on the same course and date, excludes non-finishers and invalid times, and gives equal times the same place. This is a derived comparison, not an official overall result.
+- **Athlete rankings:** golds first, then silvers, bronzes, fourths, and counts at every lower placing in order. Exact ties share a rank. When the visible counts match but ranks differ, the leaderboard shows which lower placing separates them. Nation, sex, and latest recorded age group define the ranking field. Name search finds athletes without changing their rank.
+- **Category depth:** each category’s top four are plotted on the same overall place scale for the selected event, course and field. Select an overall place to see the athlete and their finish time. The app compares recorded times on the same course and date, excludes non-finishers and invalid times, and gives equal times the same place. This is a derived comparison, not an official overall result.
 
 ## Run locally
 
