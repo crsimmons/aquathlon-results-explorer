@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepareSeason } from '../scripts/source.mjs';
-import { eventDepth, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
+import { eventDepth, eventsInRegions, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
 
 const course = [{ segment: 'Swim', distance: 1000 }, { segment: 'Run', distance: 5000 }];
 const result = (id, place, time = '00:30:00', fields = {}) => ({
@@ -46,6 +46,19 @@ test('normalizes JSONL, omits irrelevant programs and keeps empty age groups', (
   assert.equal('athlete_id' in data.programs[1].results[0], false);
 });
 
+test('recognizes age-group names beyond standard championship labels', () => {
+  const season = seasonOf(
+    program(1, [], { prog_name: 'Aquathlon Age Group Women 25-29' }),
+    program(2, [], { prog_name: '40-44 Male AG' }),
+    program(3, [], { prog_name: 'Age Group Aquathlon', prog_gender: 'female', prog_min_age: 30, prog_max_age: 34 }),
+    program(4, [], { prog_name: 'Age Group Open Aquathlon' }),
+    program(5, [], { prog_name: 'Aquathlon Age Group Relay Women' }),
+  );
+  assert.deepEqual(season.programs.map(({ age, division }) => [age, division]), [
+    ['25–29', 'female'], ['40–44', 'open'], ['30–34', 'female'], ['Age band not recorded', 'open'],
+  ]);
+});
+
 test('reports bad JSONL lines and duplicate programs instead of silently counting them', () => {
   assert.throws(() => prepareSeason('\n{', 'aquathlon-2026.jsonl'), /aquathlon-2026\.jsonl:2:/);
   assert.throws(() => seasonOf(program(1, []), program(1, [])), /Duplicate program 1/);
@@ -73,6 +86,39 @@ test('compares every placing, preserves exact ties, uses latest metadata and exc
   assert.equal(filtered.matches[0].tieBreak, null);
   assert.equal(filtered.matches[0].finishes, 2);
   assert.equal(rankAthletes(athletes, { age: '25–29' }).fieldSize, 0);
+});
+
+test('scopes races by event region, preserving unknown locations and respecting an empty race scope', () => {
+  const season = seasonOf(
+    program(1, [result(1, 1)], { event: { event_region_name: ' Europe ' } }),
+    program(2, [result(1, 1), result(2, 2)], { event_id: 200, event: { event_region_name: 'Asia' } }),
+    program(3, [result(3, 1)], { event_id: 300 }),
+  );
+  assert.deepEqual(season.events.map(({ region }) => region), ['Europe', 'Asia', null]);
+  const idsFor = (...regions) => new Set(eventsInRegions(season.events, new Set(regions)).map(({ id }) => id));
+  assert.deepEqual([...idsFor('Europe', 'Asia')], [100, 200]);
+  assert.deepEqual([...idsFor('Region not recorded')], [300]);
+  assert.equal(idsFor().size, 3);
+  const [leader] = rankAthletes(seasonAthletes(season, idsFor('Europe'))).matches;
+  assert.equal(leader.finishes, 1);
+  assert.equal(seasonAthletes(season, idsFor('Oceania')).length, 0);
+});
+
+test('race combinations only count results and athlete metadata from included events', () => {
+  const season = seasonOf(
+    program(1, [result(1, 1), result(2, 2)]),
+    program(2, [result(1, 3), result(2, 1)], { event_id: 200, prog_date: '2026-08-19' }),
+    program(3, [result(2, 1), result(3, 2)], { event_id: 300, prog_date: '2026-09-19', prog_name: '30-34 Female AG' }),
+  );
+  const [all] = rankAthletes(seasonAthletes(season)).matches;
+  assert.equal(all.id, 2);
+  assert.equal(all.age, '30–34');
+  assert.equal(all.counts.get(1), 2);
+
+  const selection = rankAthletes(seasonAthletes(season, new Set([100, 200]))).matches;
+  assert.deepEqual(selection.map(({ id, rank, age }) => [id, rank, age]), [[2, 1, '25–29'], [1, 2, '25–29']]);
+  assert.deepEqual(selection[0].history.map((entry) => entry.program.event), [200, 100]);
+  assert.equal(selection[0].counts.get(1), 1);
 });
 
 test('reports the first hidden difference against the next higher rank for everyone tied at the lower rank', () => {

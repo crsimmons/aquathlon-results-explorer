@@ -1,4 +1,18 @@
-const ageGroupName = /^(\d+)[-–](\d+) (Female|Open) AG$/i;
+function parseAgeGroup(row) {
+  const name = row.prog_name;
+  if (!/\b(?:age[ -]group|AG)\b/i.test(name) || /\b(?:relay|teams?)\b/i.test(name)) return null;
+  const namedDivision = name.match(/\b(female|women|open|male|men)\b/i)?.[1];
+  const category = label(namedDivision ?? row.prog_gender).toLowerCase();
+  const division = ['female', 'women'].includes(category) ? 'female'
+    : ['open', 'male', 'men', 'mixed'].includes(category) ? 'open' : null;
+  if (!division) return null;
+  const range = name.match(/\b(\d+)\s*[-–]\s*(\d+)\b/);
+  const min = range ? Number(range[1]) : row.prog_min_age;
+  const max = range ? Number(range[2]) : row.prog_max_age;
+  const age = hasId(min) && hasId(max) && min <= max ? `${min}–${max}` : 'Age band not recorded';
+  return { age, division };
+}
+
 function isoDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(`${value}T00:00:00Z`);
@@ -36,8 +50,8 @@ export function prepareSeason(text, file = 'results') {
     try {
       const row = JSON.parse(line);
       if (!row || typeof row.prog_name !== 'string') throw new Error('Expected a program with a name');
-      const match = ageGroupName.exec(row.prog_name.trim());
-      if (!match || row.is_race === false || row.team === true) continue;
+      const category = parseAgeGroup(row);
+      if (!category || row.is_race === false || row.team === true) continue;
       if (!hasId(row.event_id) || !hasId(row.prog_id) || !Array.isArray(row.results)) {
         throw new Error('Expected event and program IDs and a results array');
       }
@@ -56,6 +70,7 @@ export function prepareSeason(text, file = 'results') {
           name: championship?.[2] ?? title,
           shortTitle: championship ? `${championship[2]} (${championship[1] === 'Europe' ? 'European' : 'World'} Championships)` : title,
           date: eventDate ?? date,
+          region: label(event.event_region_name) || null,
           url: sourceLink(event.event_listing),
         });
       }
@@ -81,8 +96,7 @@ export function prepareSeason(text, file = 'results') {
         id: row.prog_id,
         event: row.event_id,
         date,
-        age: `${match[1]}–${match[2]}`,
-        division: match[3].toLowerCase(),
+        ...category,
         courseDate,
         course: getCourse(row.prog_distances),
         results,

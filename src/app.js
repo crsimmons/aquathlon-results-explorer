@@ -1,4 +1,4 @@
-import { compareLabels, divisionLabel, eventDepth, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
+import { compareLabels, divisionLabel, eventDepth, eventRegion, eventsInRegions, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
 
 const $ = (id) => document.getElementById(id);
 const nav = [...document.querySelectorAll('[data-view]')];
@@ -11,10 +11,16 @@ const sexLabel = (sex) => ({ female: 'Female', male: 'Male' })[sex] ?? 'Unknown'
 const places = ['Gold', 'Silver', 'Bronze', '4th'];
 const placeClasses = ['gold', 'silver', 'bronze', 'fourth'];
 const pageSize = 20;
+const defaultRegion = 'Europe';
 let years;
 let year;
 let season;
 let athletes;
+let rankingAthletes;
+let selectedRegions = new Set([defaultRegion]);
+let selectedRaceIds = new Set();
+let regionEvents;
+let scopeRaceCount;
 let eventById;
 let view = 'rankings';
 let page = 1;
@@ -120,11 +126,10 @@ async function loadYear(targetYear) {
     setOptions($('nation'), [['', 'All nations'], ...[...nations].sort((a, b) => compareLabels(a[1], b[1]))]);
     setOptions($('sex'), [['', 'All sexes'], ...sexes.sort().map((sex) => [sex, sexLabel(sex)])]);
     setOptions($('age'), [['', 'All ages'], ...ages.map((value) => [value, value])]);
-    setOptions($('event'), data.events.map((event) => [String(event.id), event.shortTitle]), false);
     eventById = new Map(data.events.map((event) => [event.id, event]));
     athletes = people;
     season = data;
-    page = 1;
+    setRegionOptions();
     setNotice('');
     renderCoverage();
     render();
@@ -138,6 +143,7 @@ async function loadYear(targetYear) {
 }
 
 function render() {
+  $('region-filter').hidden = !season?.events.length;
   $('rankings').hidden = !season || view !== 'rankings';
   $('depth').hidden = !season || view !== 'depth';
   $('coverage').hidden = !season;
@@ -152,20 +158,78 @@ function summary(text) {
   if (node.textContent !== text) node.textContent = text;
 }
 
+function checkboxOption(name, value, checked) {
+  const label = element('label');
+  const checkbox = element('input');
+  checkbox.type = 'checkbox';
+  checkbox.value = value;
+  checkbox.checked = checked;
+  label.append(checkbox, element('span', name));
+  return label;
+}
+
+function setRegionOptions() {
+  const regions = [...new Set([defaultRegion, ...selectedRegions, ...season.events.map(eventRegion)])].sort(compareLabels);
+  $('region-options').replaceChildren(...regions.map((region) => checkboxOption(region, region, selectedRegions.has(region))));
+  applyRegionScope();
+}
+
+function applyRegionScope() {
+  const regions = [...selectedRegions].sort(compareLabels);
+  const label = regions.length < 3 ? regions.join(', ') : `${number(regions.length)} selected`;
+  $('region-summary').textContent = `Regions: ${label || 'all'}`;
+  $('all-regions').hidden = !regions.length;
+  regionEvents = eventsInRegions(season.events, selectedRegions);
+  const choices = regionEvents.map((event) => [String(event.id), event.shortTitle]);
+  setOptions($('event'), choices.length ? choices : [['', 'No events']]);
+  $('event').disabled = !choices.length;
+  setRaceOptions();
+}
+
+function setRaceOptions() {
+  $('race-hint').textContent = !regionEvents.length ? 'No races available.'
+    : regionEvents.length === 1 ? 'Only one race is available.'
+      : 'Choose any combination. Leave all unchecked to include every race in the selected regions.';
+  $('race-options').replaceChildren(...regionEvents.map((event) => checkboxOption(event.shortTitle, String(event.id), selectedRaceIds.has(event.id))));
+  updateRaceScope();
+}
+
+function updateRaceScope() {
+  const checked = $('race-options').querySelectorAll('input:checked');
+  selectedRaceIds = new Set(Array.from(checked, (input) => Number(input.value)));
+  const total = regionEvents.length;
+  const count = selectedRaceIds.size;
+  const restricted = count > 0 && count < total;
+  const raceIds = restricted ? selectedRaceIds : new Set(regionEvents.map((event) => event.id));
+  scopeRaceCount = raceIds.size;
+  rankingAthletes = scopeRaceCount === season.events.length ? athletes : seasonAthletes(season, raceIds);
+  const label = !total ? 'none available' : total === 1 ? regionEvents[0].shortTitle
+    : restricted ? `${number(count)} of ${number(total)} selected` : `all ${number(total)}`;
+  $('race-summary').textContent = `Races: ${label}`;
+  page = 1;
+}
+
 function renderRanks() {
   const filters = { noc: $('nation').value, sex: $('sex').value, age: $('age').value, query: $('search').value };
-  const { matches, fieldSize } = rankAthletes(athletes, filters);
+  const { matches, fieldSize } = rankAthletes(rankingAthletes, filters);
   const filtered = Object.values(filters).some((value) => value.trim());
+  const eventCount = season.events.length;
+  const restricted = scopeRaceCount < eventCount;
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   page = Math.min(page, pages);
   const start = (page - 1) * pageSize;
-  const total = `${countLabel(athletes.length, 'ranked athlete')} across ${countLabel(season.events.length, 'event')}`;
+  const total = `${countLabel(athletes.length, 'ranked athlete')} across ${countLabel(eventCount, 'event')}`;
+  const raceLabel = countLabel(scopeRaceCount, 'race');
   const match = filters.query.trim() ? `${countLabel(matches.length, 'match', 'matches')} in a field of ${number(fieldSize)}`
-    : `${countLabel(fieldSize, 'athlete')} in this field`;
-  summary(filtered ? `${match} · ${total}` : total);
-  $('clear').hidden = !filtered;
+    : restricted && !filtered ? `${countLabel(fieldSize, 'ranked athlete')} across ${raceLabel}`
+      : `${countLabel(fieldSize, 'athlete')} in this field`;
+  const scope = restricted && filtered ? ` · ${raceLabel} in scope` : '';
+  summary(filtered || restricted ? `${match}${scope} · ${total} this year` : total);
+  $('clear').hidden = !filtered && !(selectedRaceIds.size > 0 && selectedRaceIds.size < regionEvents.length);
   $('rank-empty').hidden = matches.length > 0;
-  $('rank-empty').textContent = athletes.length ? 'No ranked athletes match these filters.' : 'No published age-group placings in this year’s results.';
+  $('rank-empty').textContent = rankingAthletes.length ? 'No ranked athletes match these filters.'
+    : eventCount && !scopeRaceCount ? 'No races in the selected regions. Choose another region or show all regions.'
+      : restricted ? 'No published age-group placings in the included races.' : 'No published age-group placings in this year’s results.';
   $('rank-table').hidden = !matches.length;
   $('pager').hidden = pages === 1;
   $('previous').setAttribute('aria-disabled', String(page <= 1));
@@ -218,7 +282,8 @@ function renderDepth() {
   const groups = event ? eventDepth(season, event.id, { categories, field }) : [];
   const container = $('depth-results');
   if (!groups.length) {
-    const empty = event ? 'No categories match this selection for this event.' : 'No age-group events in this year’s results.';
+    const empty = event ? 'No categories match this selection for this event.'
+      : season.events.length ? 'No races in the selected regions. Choose another region or show all regions.' : 'No age-group events in this year’s results.';
     container.replaceChildren(element('p', empty, 'empty'));
     return;
   }
@@ -415,10 +480,27 @@ for (const id of ['nation', 'sex', 'age', 'search']) {
     renderRanks();
   });
 }
+$('region-options').addEventListener('change', () => {
+  selectedRegions = new Set(Array.from($('region-options').querySelectorAll('input:checked'), (input) => input.value));
+  applyRegionScope();
+  render();
+});
+$('all-regions').addEventListener('click', () => {
+  for (const input of $('region-options').querySelectorAll('input:checked')) input.checked = false;
+  selectedRegions.clear();
+  $('region-summary').focus();
+  applyRegionScope();
+  render();
+});
+$('race-options').addEventListener('change', () => {
+  updateRaceScope();
+  renderRanks();
+});
 $('clear').addEventListener('click', () => {
   for (const id of ['nation', 'sex', 'age', 'search']) $(id).value = '';
+  for (const input of $('race-options').querySelectorAll('input:checked')) input.checked = false;
   $('nation').focus();
-  page = 1;
+  updateRaceScope();
   renderRanks();
 });
 for (const [id, step] of [['previous', -1], ['next', 1]]) {

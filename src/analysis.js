@@ -12,9 +12,16 @@ export function timeInMillis(time) {
   return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
 }
 
-export function seasonAthletes(season) {
+export const eventRegion = (event) => event.region ?? 'Region not recorded';
+
+export function eventsInRegions(events, regions) {
+  return regions.size ? events.filter((event) => regions.has(eventRegion(event))) : events;
+}
+
+export function seasonAthletes(season, raceIds = null) {
   const people = new Map();
   for (const program of season.programs) {
+    if (raceIds && !raceIds.has(program.event)) continue;
     for (const result of program.results) {
       if (!people.has(result.id)) people.set(result.id, { id: result.id, history: [], counts: new Map() });
       const person = people.get(result.id);
