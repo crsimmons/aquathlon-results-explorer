@@ -125,7 +125,7 @@ async function loadYear(targetYear) {
     const sexes = [...new Set(people.map((athlete) => athlete.sex ?? 'unknown'))];
     const ages = [...new Set(people.map((athlete) => athlete.age))].sort(compareLabels);
     setOptions($('nation'), [['', 'All nations'], ...[...nations].sort((a, b) => compareLabels(a[1], b[1]))]);
-    setOptions($('sex'), [['', 'All sexes'], ...sexes.sort().map((sex) => [sex, sexLabel(sex)])]);
+    setOptions($('sex'), [['', 'All categories'], ...sexes.sort().map((sex) => [sex, sexLabel(sex)])]);
     setOptions($('age'), [['', 'All ages'], ...ages.map((value) => [value, value])]);
     eventById = new Map(data.events.map((event) => [event.id, event]));
     athletes = people;
