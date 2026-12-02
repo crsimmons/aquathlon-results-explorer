@@ -213,16 +213,19 @@ function distanceLabel(course) {
 
 function renderDepth() {
   const event = eventById.get(Number($('event').value));
-  const groups = event ? eventDepth(season, event.id, $('field').value) : [];
+  const categories = $('categories').value;
+  const field = $('field').value;
+  const groups = event ? eventDepth(season, event.id, { categories, field }) : [];
   const container = $('depth-results');
   if (!groups.length) {
-    container.replaceChildren(element('p', event ? 'No age-group categories in this field.' : 'No age-group events in this year’s results.', 'empty'));
+    const empty = event ? 'No categories match this selection for this event.' : 'No age-group events in this year’s results.';
+    container.replaceChildren(element('p', empty, 'empty'));
     return;
   }
-  container.replaceChildren(...groups.map((group) => depthChart(group, event)));
+  container.replaceChildren(...groups.map((group) => depthChart(group, event, field)));
 }
 
-function depthChart(group, event) {
+function depthChart(group, event, field) {
   const section = element('section', undefined, 'depth-group');
   const info = element('div', undefined, 'depth-info');
   const heading = group.course ? distanceLabel(group.course) : 'Unverified course';
@@ -230,14 +233,23 @@ function depthChart(group, event) {
   section.append(info);
 
   const total = group.fieldSize;
-  const field = total ? `Overall place out of ${countLabel(total, 'timed finisher')}`
-    : group.course ? 'No timed finishers to compare' : 'Overall places unavailable';
-  section.append(element('p', field, 'field-count'));
+  const division = field ? divisionLabel(field) : '';
+  const finisher = division ? `timed ${division} finisher` : 'timed finisher';
+  const hasHypothetical = total > 0 && group.categories.some(({ hypothetical, top }) =>
+    hypothetical && top.flat().some(({ overall }) => overall !== null));
+  const maxPlace = total + Number(hasHypothetical);
+  const lead = hasHypothetical ? 'Compared with' : 'Overall place out of';
+  const fieldLabel = total ? `${lead} ${countLabel(total, finisher)}`
+    : group.course ? `No ${finisher}s on this course` : 'Overall places unavailable';
+  section.append(element('p', fieldLabel, 'field-count'));
   if (group.course && group.placed > total) {
-    section.append(element('p', `${countLabel(group.placed - total, 'finisher')} without a valid time excluded from overall places.`, 'depth-note'));
+    section.append(element('p', `${countLabel(group.placed - total, 'finisher')} without a valid time excluded from the comparison field.`, 'depth-note'));
+  }
+  if (hasHypothetical) {
+    section.append(element('p', `“If added” shows where each athlete’s time would place in the ${division} field on its own.`, 'depth-note'));
   }
   if (total) {
-    section.append(element('p', 'Markers 1–4 show category places. Select an overall place for athlete details.', 'depth-note'));
+    section.append(element('p', 'Markers 1–4 show category places. Select a place for athlete details.', 'depth-note'));
   }
 
   const frame = element('div', undefined, `table-frame depth-frame${total ? '' : ' depth-unranked'}`);
@@ -246,19 +258,24 @@ function depthChart(group, event) {
     header.setAttribute('aria-hidden', 'true');
     const axis = element('div', undefined, 'depth-axis');
     axis.append(element('span', '1st (fastest)'));
-    if (total > 1) axis.append(element('span', ordinal(total)));
-    header.append(element('span', 'Category', 'depth-category-label'), axis, element('span', 'Overall place', 'depth-column-label'));
+    if (maxPlace > 1) {
+      axis.append(element('span', hasHypothetical ? `${ordinal(maxPlace)} (after field)` : ordinal(maxPlace)));
+    }
+    header.append(element('span', 'Category', 'depth-category-label'), axis, element('span', 'Place by time', 'depth-column-label'));
     frame.append(header);
   }
   const list = element('ul', undefined, 'depth-rows');
   list.setAttribute('role', 'list');
-  for (const { program, finishes, top } of group.categories) {
+  for (const { program, finishes, top, hypothetical } of group.categories) {
     const row = element('li', undefined, 'depth-grid depth-row');
     const category = element('div', undefined, 'category');
-    category.append(element('h3', `${program.age} ${divisionLabel(program.division)}`), element('span', countLabel(finishes, 'finisher'), 'category-size'));
+    const label = element('h3', `${program.age} ${divisionLabel(program.division)}`);
+    const size = element('span', countLabel(finishes, 'finisher'), 'category-size');
+    if (hypothetical && hasHypothetical) size.append(` · If added to ${division}`);
+    category.append(label, size);
     row.append(category);
-    if (total) row.append(depthPlot(top, total));
-    row.append(depthDetails(top, program, event, total));
+    if (total) row.append(depthPlot(top, maxPlace));
+    row.append(depthDetails(top, program, event, { total, division, hypothetical }));
     list.append(row);
   }
   frame.append(list);
@@ -266,7 +283,7 @@ function depthChart(group, event) {
   return section;
 }
 
-function depthPlot(top, total) {
+function depthPlot(top, maxPlace) {
   const timed = top.flat().flatMap(({ overall }) => overall === null ? [] : [overall]);
   const plot = element('div', undefined, 'depth-plot');
   if (!timed.length) {
@@ -274,7 +291,7 @@ function depthPlot(top, total) {
     return plot;
   }
   plot.setAttribute('aria-hidden', 'true');
-  const percentage = (place) => total > 1 ? 100 * (place - 1) / (total - 1) : 0;
+  const percentage = (place) => maxPlace > 1 ? 100 * (place - 1) / (maxPlace - 1) : 0;
   const first = percentage(Math.min(...timed));
   const last = percentage(Math.max(...timed));
   const strip = element('div', undefined, 'depth-strip');
@@ -298,7 +315,7 @@ function depthPlot(top, total) {
   return plot;
 }
 
-function depthDetails(top, program, event, total) {
+function depthDetails(top, program, event, comparison) {
   const details = element('div', undefined, 'depth-places');
   top.forEach((results, index) => {
     const slot = element('div', undefined, 'depth-slot');
@@ -316,9 +333,8 @@ function depthDetails(top, program, event, total) {
       slot.append(empty);
     }
     for (const result of results) {
-      const button = action(undefined, () => showDepthResult(result, program, event, total), 'depth-result');
-      const overall = result.overall === null ? 'overall place unavailable'
-        : `${ordinal(result.overall)} overall of ${countLabel(total, 'timed finisher')}`;
+      const overall = depthPlaceLabel(result.overall, comparison);
+      const button = action(undefined, () => showDepthResult(result, program, event, overall), 'depth-result');
       button.setAttribute('aria-label', `${places[index]}: ${result.name}, ${overall}`);
       resultLabel(button, result.overall === null ? 'N/A' : number(result.overall));
       slot.append(button);
@@ -367,9 +383,15 @@ function showAthlete(athlete) {
   showDetail(athlete.name, meta.join(' · '), items, athlete.tieBreak);
 }
 
-function showDepthResult(result, program, event, total) {
-  const comparison = result.overall === null ? 'Overall place unavailable in this field.'
-    : `${ordinal(result.overall)} of ${countLabel(total, 'timed finisher')} in the selected field.`;
+function depthPlaceLabel(place, { total, division, hypothetical }) {
+  if (place === null) return 'overall place unavailable in this field';
+  const count = countLabel(total, 'timed finisher');
+  if (hypothetical) return `would place ${ordinal(place)} if added to the ${division} field of ${count}`;
+  return `${ordinal(place)} overall of ${count} in the ${division || 'combined'} field`;
+}
+
+function showDepthResult(result, program, event, label) {
+  const comparison = `${label[0].toUpperCase()}${label.slice(1)}.`;
   showDetail(result.name, result.nation || result.noc || 'Nation unknown', [raceItem(result, program, event, comparison)]);
 }
 
@@ -408,7 +430,7 @@ for (const [id, step] of [['previous', -1], ['next', 1]]) {
     $('rank-summary').scrollIntoView({ block: 'start' });
   });
 }
-for (const id of ['event', 'field']) $(id).addEventListener('change', renderDepth);
+for (const id of ['event', 'categories', 'field']) $(id).addEventListener('change', renderDepth);
 $('rank-summary').tabIndex = -1;
 syncLocation();
 start();

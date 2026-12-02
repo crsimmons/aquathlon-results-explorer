@@ -76,17 +76,23 @@
       <h1 id="depth-heading">Category depth</h1>
       <p class="intro">See how each category’s top four placed overall.</p>
       <div class="filters depth-filters">
-        <label>Event<select id="event"></select></label>
-        <label>Comparison field<select id="field">
-          <option value="">All age-group finishers</option>
-          <option value="female">Female division</option>
-          <option value="open">Open division</option>
+        <label class="depth-event">Event<select id="event"></select></label>
+        <label>Categories shown<select id="categories">
+          <option value="">All divisions</option>
+          <option value="female">Female</option>
+          <option value="open">Open</option>
+        </select></label>
+        <label>Compare against<select id="field">
+          <option value="">All finishers</option>
+          <option value="female">Female</option>
+          <option value="open">Open</option>
         </select></label>
       </div>
       <div id="depth-results"></div>
       <details class="method">
         <summary>How overall places are calculated</summary>
-        <p>Overall place is calculated by recorded finish time, not an official placing. Only age-group finishers with a valid time on the same date and listed course count. Equal recorded times share an overall place.</p>
+        <p>Overall place is calculated by recorded finish time, not an official placing. Only age-group finishers with a valid time on the same date and listed course count. Equal times share a place.</p>
+        <p>For a result outside the comparison field, the chart shows where that time would place if added to the field on its own. A time slower than every finisher in the field places just after the last one.</p>
         <p>The shaded span runs from the fastest to the slowest timed finisher among the category’s top four. These ranks show how the leaders placed on the day, not how hard the course was.</p>
       </details>
     </section>

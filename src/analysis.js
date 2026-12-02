@@ -73,39 +73,53 @@ export function rankAthletes(athletes, { noc = '', sex = '', age = '', query = '
   return { matches, fieldSize: field.length };
 }
 
-export function eventDepth(season, eventId, division = '') {
+function placeAgainst(time, fieldTimes) {
+  const ms = timeInMillis(time);
+  if (ms === null || !fieldTimes.length) return null;
+  // Find the first time at least as slow as this one. Equal times share a place.
+  let lo = 0;
+  let hi = fieldTimes.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (fieldTimes[mid] < ms) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo + 1;
+}
+
+export function eventDepth(season, eventId, { categories = '', field = '' } = {}) {
   const groups = new Map();
   for (const program of season.programs) {
-    if (program.event !== eventId || (division && program.division !== division)) continue;
+    if (program.event !== eventId) continue;
     const course = program.course && program.courseDate ? program.course : null;
     const key = course ? JSON.stringify([program.courseDate, course]) : 'unknown';
     if (!groups.has(key)) groups.set(key, { course, date: course ? program.courseDate : null, programs: [] });
     groups.get(key).programs.push(program);
   }
-  return [...groups.values()].sort((a, b) => compareLabels(a.date ?? 'unknown', b.date ?? 'unknown')).map((group) => {
-    const placed = group.programs.flatMap((program) => program.results.filter((result) => result.place !== null));
-    const timed = group.course ? placed.map((result) => ({ result, ms: timeInMillis(result.time) }))
-      .filter(({ ms }) => ms !== null).sort((a, b) => a.ms - b.ms) : [];
-    const overall = new Map();
-    let rank = 0;
-    timed.forEach(({ result, ms }, index) => {
-      if (!index || ms !== timed[index - 1].ms) rank = index + 1;
-      overall.set(result, rank);
-    });
-    return {
+  const byDate = (a, b) => compareLabels(a.date ?? 'unknown', b.date ?? 'unknown');
+  return [...groups.values()].sort(byDate).flatMap((group) => {
+    const shown = group.programs.filter((program) => !categories || program.division === categories);
+    if (!shown.length) return [];
+    const placed = group.programs
+      .filter((program) => !field || program.division === field)
+      .flatMap((program) => program.results.filter((result) => result.place !== null));
+    const timed = group.course ? placed.map((result) => timeInMillis(result.time))
+      .filter((ms) => ms !== null).sort((a, b) => a - b) : [];
+    return [{
       course: group.course,
       date: group.date,
       fieldSize: timed.length,
       placed: placed.length,
-      categories: group.programs.slice()
+      categories: shown
         .sort((a, b) => compareLabels(a.division, b.division) || compareLabels(a.age, b.age))
         .map((program) => ({
           program,
+          hypothetical: !!field && program.division !== field,
           finishes: program.results.filter((result) => result.place !== null).length,
           top: [1, 2, 3, 4].map((place) => program.results
             .filter((result) => result.place === place)
-            .map((result) => ({ ...result, overall: overall.get(result) ?? null }))),
+            .map((result) => ({ ...result, overall: placeAgainst(result.time, timed) }))),
         })),
-    };
+    }];
   });
 }

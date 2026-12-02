@@ -116,10 +116,43 @@ test('compares by time within an event, course, and selected field; preserves mi
   assert.equal(main.placed, 5);
   assert.deepEqual(main.categories[0].top.map((rows) => rows.map((row) => row.overall)), [[2], [2], [null], []]);
   assert.deepEqual(main.categories[1].top.map((rows) => rows.map((row) => row.overall)), [[1], [4], [], []]);
-  const female = eventDepth(season, 100, 'female').find((group) => group.fieldSize === 2);
+  const female = eventDepth(season, 100, { categories: 'female', field: 'female' }).find((group) => group.fieldSize === 2);
   assert.equal(female.categories[0].top[0][0].overall, 1);
+  assert.equal(female.categories[0].hypothetical, false);
   const unverified = groups.find((group) => !group.course);
   assert.equal(unverified.fieldSize, 0);
   assert.equal(unverified.categories.length, 2);
   assert.equal(unverified.categories[0].top[0][0].overall, null);
+});
+
+test('keeps displayed age groups independent from the reference field', () => {
+  const season = seasonOf(
+    program(1, [
+      result(1, 1, '00:24:00'), result(2, 2, '00:25:00'),
+      result(3, 3, '00:31:00'), result(4, 4, '00:36:00'),
+    ]),
+    program(2, [result(5, 1, '00:25:00'), result(6, 2, '00:35:00'), result(7, 3, '00:00:00'), result(8, 'DNF', '00:26:00')], { prog_name: '25-29 Open AG' }),
+    program(3, [result(9, 1, '00:36:00')], { prog_date: '2026-07-19' }),
+    program(4, [result(10, 1, '00:22:00')], { prog_name: '30-34 Open AG', prog_distances: [{ segment: 'Run', distance: 2500 }] }),
+  );
+  const [againstOpen, otherDate] = eventDepth(season, 100, { categories: 'female', field: 'open' });
+  assert.equal(againstOpen.categories.length, 1);
+  const [female] = againstOpen.categories;
+  assert.equal(female.hypothetical, true);
+  assert.equal(againstOpen.fieldSize, 2);
+  assert.equal(againstOpen.placed, 3);
+  // Each athlete is compared on their own, including ties and placing after the last reference finisher.
+  assert.deepEqual(female.top.map((rows) => rows[0].overall), [1, 1, 2, 3]);
+  assert.equal(otherDate.fieldSize, 0);
+  assert.equal(otherDate.categories[0].top[0][0].overall, null);
+
+  const [againstCombined] = eventDepth(season, 100, { categories: 'female' });
+  assert.equal(againstCombined.fieldSize, 6);
+  assert.equal(againstCombined.categories[0].hypothetical, false);
+  assert.deepEqual(againstCombined.categories[0].top.map((rows) => rows[0].overall), [1, 2, 4, 6]);
+
+  const [allAgainstFemale] = eventDepth(season, 100, { field: 'female' });
+  assert.equal(allAgainstFemale.fieldSize, 4);
+  assert.deepEqual(allAgainstFemale.categories.map(({ hypothetical }) => hypothetical), [false, true]);
+  assert.deepEqual(allAgainstFemale.categories[1].top.map((rows) => rows[0]?.overall), [2, 4, null, undefined]);
 });

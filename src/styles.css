@@ -45,7 +45,7 @@ h1 { font-size: clamp(1.65rem, 4vw, 2.45rem); font-weight: 700; letter-spacing: 
 .intro { color: var(--muted); margin-block: .45rem 1.2rem; max-width: 68ch; }
 .filters { display: grid; grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, .85fr)) minmax(0, 1.25fr); gap: .8rem; padding: .95rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }
 .filters label { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; font-weight: 700; }
-.depth-filters { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.depth-filters { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
 button, select, input { font: inherit; color: inherit; }
 button, input, select { border: 1px solid #90aaa6; background-color: var(--paper); border-radius: .35rem; }
 input, select { min-width: 0; min-height: 2.75rem; padding: .4rem .6rem; font-size: 1rem; font-weight: 500; }
@@ -160,7 +160,7 @@ tbody tr:last-child > :last-child { border-bottom-right-radius: .6rem; }
 @media (max-width: 48rem) {
   .wrap { width: min(100% - 2rem, 72rem); }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .depth-filters { grid-template-columns: minmax(0, 1fr); }
+  .depth-event { grid-column: 1 / -1; }
   .ranks th, .ranks td { padding-inline: .4rem; }
   .depth-grid, .depth-unranked .depth-grid { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
   .depth-axis { grid-column: 1; }
