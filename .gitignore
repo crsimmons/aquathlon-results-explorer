@@ -1,3 +1,5 @@
 /dist/
 /node_modules/
 .cloudflare/
+/.envrc
+__pycache__/

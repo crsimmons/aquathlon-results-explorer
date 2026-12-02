@@ -17,9 +17,21 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 
 Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
 
-## Update results
+## Fetch World Triathlon results
 
-Put a file named `aquathlon-YYYY.jsonl` in [`results/`](results/), with one World Triathlon program object per line, as produced by the [results downloader](https://github.com/crsimmons/aquathlon-results). The build detects all matching years automatically. The selector defaults to the newest one; select **All years** to rank athletes across seasons or browse any included event in Category depth. Use the year’s existing filename to replace a snapshot. The explorer reads individual age-group aquathlon programs. Men’s and Open programs share the Open comparison field; relays and teams are excluded. Only the fields used by the explorer are written to `dist/data/`; the raw exports are not served by the app.
+The importer needs Python 3.10 or later and a [World Triathlon API key](https://developers.triathlon.org/docs/register-and-manage-your-app). It uses only the Python standard library. From the repository root:
+
+```sh
+export WORLD_TRIATHLON_API_KEY='your-key'
+python3 bin/fetch_world_triathlon_results.py 2026
+npm run build
+```
+
+Pass one year or several, for example `python3 bin/fetch_world_triathlon_results.py 2022 2023 2024 2025 2026`. With no years, it defaults to 2026. The importer also accepts the existing `API_KEY` environment variable. It discovers individual age-group aquathlons in the Europe region and the World Aquathlon Championships, then writes one program object per line directly to [`results/aquathlon-YYYY.jsonl`](results/). It preserves empty program results. Each year is updated independently: if a request or validation fails, that year’s previous snapshot is left untouched, the other years are still attempted, and the command exits nonzero. No intermediate event manifest is needed.
+
+The build detects all matching years automatically. The selector defaults to the newest one; select **All years** to rank athletes across seasons or browse any included event in Category depth. Men’s and Open programs share the Open comparison field. Only the fields used by the explorer are written to `dist/data/`; the raw exports are not served by the app.
+
+Run `python3 -m unittest discover -s test -p 'test_*.py'` to test the importer without an API key.
 
 ## Deploy to Cloudflare Pages
 
