@@ -12,12 +12,6 @@ export function timeInMillis(time) {
   return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
 }
 
-export const eventRegion = (event) => event.region ?? 'Region not recorded';
-
-export function eventsInRegions(events, regions) {
-  return regions.size ? events.filter((event) => regions.has(eventRegion(event))) : events;
-}
-
 export function seasonAthletes(season, raceIds = null) {
   const people = new Map();
   for (const program of season.programs) {
@@ -33,7 +27,7 @@ export function seasonAthletes(season, raceIds = null) {
   }
   return [...people.values()].filter((athlete) => athlete.counts.size).map((athlete) => {
     athlete.history.sort((a, b) =>
-      compareLabels(b.program.date ?? '', a.program.date ?? '') || b.program.id - a.program.id
+      compareLabels(b.program.date ?? b.program.year ?? '', a.program.date ?? a.program.year ?? '') || b.program.id - a.program.id
     );
     const latest = athlete.history[0];
     return {

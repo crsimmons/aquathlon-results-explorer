@@ -21,6 +21,21 @@ function isoDate(value) {
 const label = (value) => typeof value === 'string' ? value.trim() : '';
 const hasId = (value) => Number.isSafeInteger(value) && value > 0;
 
+const europeRegionId = 10;
+const worldChampionshipsId = 348;
+const aquathlonId = 353;
+
+function eventInScope(event) {
+  const region = label(event.event_region_name).toLowerCase();
+  if (region === 'europe' || (!region && event.event_region_id === europeRegionId)) return true;
+
+  const worlds = Array.isArray(event.event_categories) && event.event_categories.some((category) =>
+    category?.cat_id === worldChampionshipsId || label(category?.cat_name).toLowerCase() === 'world championships');
+  // Exclude a multisport umbrella listing when it is tagged with other sports.
+  return worlds && (!Array.isArray(event.event_specifications) || event.event_specifications.every((spec) =>
+    spec?.cat_id === aquathlonId || spec?.cat_parent_id === aquathlonId));
+}
+
 function sourceLink(value) {
   try {
     const url = new URL(value);
@@ -51,13 +66,13 @@ export function prepareSeason(text, file = 'results') {
       const row = JSON.parse(line);
       if (!row || typeof row.prog_name !== 'string') throw new Error('Expected a program with a name');
       const category = parseAgeGroup(row);
-      if (!category || row.is_race === false || row.team === true) continue;
+      const event = row.event ?? {};
+      if (!category || row.is_race === false || row.team === true || !eventInScope(event)) continue;
       if (!hasId(row.event_id) || !hasId(row.prog_id) || !Array.isArray(row.results)) {
         throw new Error('Expected event and program IDs and a results array');
       }
       if (seen.has(row.prog_id)) throw new Error(`Duplicate program ${row.prog_id}`);
       seen.add(row.prog_id);
-      const event = row.event ?? {};
       const eventDate = isoDate(event.event_date);
       const courseDate = isoDate(row.prog_date) ?? (isoDate(event.event_finish_date) === eventDate ? eventDate : null);
       const date = isoDate(row.prog_date) ?? eventDate;
@@ -70,7 +85,6 @@ export function prepareSeason(text, file = 'results') {
           name: championship?.[2] ?? title,
           shortTitle: championship ? `${championship[2]} (${championship[1] === 'Europe' ? 'European' : 'World'} Championships)` : title,
           date: eventDate ?? date,
-          region: label(event.event_region_name) || null,
           url: sourceLink(event.event_listing),
         });
       }
@@ -109,4 +123,23 @@ export function prepareSeason(text, file = 'results') {
     events: [...events.values()].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.id - b.id),
     programs,
   };
+}
+
+export function combineSeasons(seasons) {
+  const events = new Map();
+  const programs = new Map();
+  // Keep the newest record if a program appears in more than one year's export.
+  for (const [year, season] of [...seasons].sort(([a], [b]) => b.localeCompare(a))) {
+    for (const event of season.events) {
+      if (!events.has(event.id)) events.set(event.id, { ...event, year: event.date?.slice(0, 4) ?? year });
+    }
+    for (const program of season.programs) {
+      const existing = programs.get(program.id);
+      if (existing && existing.event !== program.event) {
+        throw new Error(`Program ${program.id} belongs to conflicting events across years`);
+      }
+      if (!existing) programs.set(program.id, { ...program, year });
+    }
+  }
+  return { events: [...events.values()], programs: [...programs.values()] };
 }

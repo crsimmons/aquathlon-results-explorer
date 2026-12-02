@@ -15,9 +15,10 @@
   <header class="masthead">
     <div class="wrap masthead-inner">
       <div class="brand"><img src="./mark.svg" alt="" width="32" height="32">Aquathlon results explorer</div>
-      <label class="season">Year
+      <div class="season">
+        <label for="year">Year</label>
         <select id="year" disabled><option>Loading…</option></select>
-      </label>
+      </div>
     </div>
   </header>
   <nav class="view-nav" aria-label="Results views">
@@ -31,15 +32,6 @@
       <p id="notice-message" role="status">Loading results…</p>
       <button type="button" id="retry" hidden>Try again</button>
     </div>
-    <details id="region-filter" class="region-filter" hidden>
-      <summary id="region-summary">Regions: Europe</summary>
-      <fieldset aria-describedby="region-hint">
-        <legend class="sr-only">Race regions</legend>
-        <p id="region-hint">Filter by where races took place. Leave all unchecked to include every region.</p>
-        <div id="region-options" class="checkbox-options"></div>
-        <button id="all-regions" class="text-button" type="button">Show all regions</button>
-      </fieldset>
-    </details>
     <section id="rankings" aria-labelledby="rank-heading" hidden>
       <h1 id="rank-heading">Athlete rankings</h1>
       <p class="intro">Ranked by golds, then silvers, bronzes and counts of each lower finish in order.</p>
@@ -85,7 +77,7 @@
       </div>
       <details class="method">
         <summary>How rankings work</summary>
-        <p>Published age-group placings count across the races you select, or all races in the selected regions if you choose none. When the four visible counts match but the ranks differ, the note shows the first lower placing that separates the ranks. Athletes with identical counts at every placing share a rank. Select an athlete to see their recorded results in the included races.</p>
+        <p>Published age-group placings count across the races you select, or all included races if you choose none. When the four visible counts match but the ranks differ, the note shows the first lower placing that separates the ranks. Athletes with identical counts at every placing share a rank. Select an athlete to see their recorded results in the included races.</p>
         <p>Nation, sex and age group come from the athlete’s latest recorded race in the selection. Those filters rank athletes within the selected group. A name search does not change their ranks.</p>
       </details>
     </section>

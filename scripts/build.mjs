@@ -1,5 +1,5 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { prepareSeason } from './source.mjs';
+import { combineSeasons, prepareSeason } from './source.mjs';
 
 const root = new URL('../', import.meta.url);
 const entries = await readdir(new URL('results/', root), { withFileTypes: true });
@@ -14,12 +14,13 @@ const data = await Promise.all(seasons.map(async ([year, file]) => {
   return [year, prepareSeason(await readFile(new URL(path, root), 'utf8'), path)];
 }));
 
+const allYears = combineSeasons(data);
 const target = new URL('dist/', root);
 await rm(target, { recursive: true, force: true });
 await cp(new URL('src/', root), target, { recursive: true });
 await mkdir(new URL('data/', target));
 await writeFile(new URL('data/seasons.json', target), JSON.stringify(seasons.map(([year]) => year)));
-await Promise.all(data.map(([year, season]) =>
+await Promise.all([...data, ['all', allYears]].map(([year, season]) =>
   writeFile(new URL(`data/${year}.json`, target), JSON.stringify(season))
 ));
 console.log(`Built dist/ for ${seasons.map(([year]) => year).join(', ')}`);

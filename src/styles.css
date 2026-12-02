@@ -46,12 +46,10 @@ h1 { font-size: clamp(1.65rem, 4vw, 2.45rem); font-weight: 700; letter-spacing: 
 .filters { display: grid; grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, .85fr)) minmax(0, 1.25fr); gap: .8rem; padding: .95rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }
 .filters label { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; font-weight: 700; }
 .depth-filters { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
-.region-filter { margin-bottom: .85rem; }
 .race-filter { grid-column: 1 / -1; border-top: 1px solid var(--rule); padding-top: .5rem; }
-.region-filter summary, .race-filter summary { width: fit-content; padding-block: .3rem; color: var(--accent); font-weight: 650; cursor: pointer; }
-.region-filter fieldset, .race-filter fieldset { min-width: 0; padding: .2rem 0 0; margin: 0; border: 0; }
-.region-filter fieldset { padding: .6rem .85rem; margin-top: .3rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }
-.region-filter p, .race-filter p { color: var(--muted); font-size: .875rem; }
+.race-filter summary { width: fit-content; padding-block: .3rem; color: var(--accent); font-weight: 650; cursor: pointer; }
+.race-filter fieldset { min-width: 0; padding: .2rem 0 0; margin: 0; border: 0; }
+.race-filter p { color: var(--muted); font-size: .875rem; }
 .checkbox-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); column-gap: 1rem; }
 .checkbox-options label { display: flex; align-items: center; min-height: 2.75rem; gap: .5rem; font-size: .875rem; font-weight: 550; cursor: pointer; overflow-wrap: anywhere; }
 .checkbox-options input { flex: none; min-height: 0; width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
