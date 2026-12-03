@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch World Triathlon age-group aquathlon results for the explorer."""
+"""Fetch worldwide age-group aquathlon results from World Triathlon."""
 
 import argparse
 import json
@@ -67,13 +67,19 @@ class WorldTriathlonAPI:
             raise FetchError(
                 f"{path}: World Triathlon returned invalid JSON"
             ) from error
-        if not isinstance(payload, dict) or "data" not in payload:
+        if not isinstance(payload, dict):
+            raise FetchError(f"{path}: expected a World Triathlon response object")
+        if payload.get("status") == "error" or payload.get("success") is False:
+            raise FetchError(f"{path}: World Triathlon reported an API error")
+        if "data" not in payload:
             raise FetchError(f"{path}: missing data in the World Triathlon response")
         return payload
 
     @staticmethod
     def rows(payload: dict, path: str) -> list[dict]:
         rows = payload["data"]
+        if rows is None:
+            return []
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise FetchError(f"{path}: expected a list of records")
         return rows
@@ -114,38 +120,20 @@ def discover_events(api: WorldTriathlonAPI, year: int) -> list[tuple[dict, bool]
     aquathlon = lookup_id(
         api, "events/specifications", "cat_slug", "aquathlon", "cat_id"
     )
-    worlds = lookup_id(
-        api, "events/categories", "cat_slug", "world-championships", "cat_id"
-    )
-    europe = lookup_id(api, "federations/regions", "region_name", "Europe", "region_id")
-    filters = {
-        "start_date": f"{year}-01-01",
-        "end_date": f"{year}-12-31",
-        "specification_id": aquathlon,
-    }
     events = {}
-    for scope, params in (
-        ("the World Championships", {"category_id": worlds}),
-        ("events in Europe", {"region_id": europe}),
+    progress("Searching all regions…")
+    for event in api.events(
+        start_date=f"{year}-01-01",
+        end_date=f"{year}-12-31",
+        specification_id=aquathlon,
     ):
-        progress(f"Searching for {scope}…")
-        for event in api.events(**filters, **params):
-            specs = event.get("event_specifications") or []
-            matches = [
-                aquathlon in (spec.get("cat_id"), spec.get("cat_parent_id"))
-                for spec in specs
-            ]
-            if not any(matches):
-                continue
-            dedicated = all(matches)
-            # Worlds can also appear under a multisport umbrella listing.
-            if "category_id" in params and not dedicated:
-                continue
-            region = text(event.get("event_region_name"))
-            if "region_id" in params and region and region.casefold() != "europe":
-                continue
-            event_id = read_id(event.get("event_id"), "event ID")
-            events.setdefault(event_id, (event, dedicated))
+        specs = event.get("event_specifications") or []
+        dedicated = bool(specs) and all(
+            aquathlon in (spec.get("cat_id"), spec.get("cat_parent_id"))
+            for spec in specs
+        )
+        event_id = read_id(event.get("event_id"), "event ID")
+        events.setdefault(event_id, (event, dedicated))
     return sorted(
         events.values(),
         key=lambda item: (text(item[0].get("event_date")), item[0]["event_id"]),
@@ -227,15 +215,17 @@ def fetch_results(api: WorldTriathlonAPI, year: int, output: Path) -> None:
                     f"[{index}/{len(programs)}] Event {program.event_id}, program {program.id}: {program.name}…"
                 )
                 data = api.request(path)["data"]
-                if (
+                if data is not None and (
                     not isinstance(data, dict)
                     or data.get("event_id") != program.event_id
                     or data.get("prog_id") != program.id
-                    or not isinstance(data.get("results"), list)
                 ):
-                    raise FetchError(
-                        f"{path}: expected results for the requested program"
-                    )
+                    raise FetchError(f"{path}: expected the requested program")
+                if data is None or data.get("results") is None:
+                    progress(f"  Skipping program {program.id}: no results payload.")
+                    continue
+                if not isinstance(data["results"], list):
+                    raise FetchError(f"{path}: expected a results list")
                 if program.check_course and aquathlon_course(data) is not True:
                     progress(
                         f"  Skipping program {program.id}: aquathlon discipline not confirmed."

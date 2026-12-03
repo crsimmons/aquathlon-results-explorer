@@ -30,6 +30,7 @@ class FetchWorldTriathlonTest(unittest.TestCase):
         self.output = Path(self.temp.name) / "results" / "aquathlon-2025.jsonl"
         self.requests = []
         self.broken_path = None
+        self.error_path = None
         self.api = fetch.WorldTriathlonAPI("fixture-key")
         for patcher in (patch.object(fetch, "urlopen", side_effect=self.fake_urlopen),
                         patch.object(sys, "stderr", new_callable=io.StringIO)):
@@ -45,26 +46,31 @@ class FetchWorldTriathlonTest(unittest.TestCase):
         self.requests.append(path)
         if path == self.broken_path:
             raise HTTPError(request.full_url, 503, "Service unavailable", None, None)
+        if path == self.error_path:
+            return self.reply(None, status="error")
         if path == "events":
             params = parse_qs(url.query)
             self.assertEqual(params["start_date"], ["2025-01-01"])
             self.assertEqual(params["end_date"], ["2025-12-31"])
             self.assertEqual(params["specification_id"], ["353"])
-            if params.get("category_id") == ["348"]:
-                self.assertNotIn("region_id", params)
-                return self.reply([event(100, "2025-07-01", "Asia"), event(101, "2025-07-01", "Asia", mixed=True)])
-            self.assertEqual(params["region_id"], ["10"])
+            self.assertNotIn("region_id", params)
+            self.assertNotIn("category_id", params)
             if params["page"] == ["1"]:
-                return self.reply([event(200, "2025-03-01", "Europe"), event(201, "2025-04-01", "Europe", mixed=True)], last_page=2)
-            self.assertEqual(params["page"], ["2"])
-            return self.reply([event(200, "2025-03-01", "Europe"), event(300, "2025-06-01", "Africa")], last_page=2)
+                return self.reply([event(200, "2025-03-01", "Europe"), event(201, "2025-04-01", "Europe", mixed=True)], last_page=3)
+            if params["page"] == ["2"]:
+                return self.reply(None, last_page=3)
+            self.assertEqual(params["page"], ["3"])
+            return self.reply([
+                event(200, "2025-03-01", "Europe"), event(300, "2025-06-01", "Africa"),
+                event(101, "2025-07-01", "Asia", mixed=True), event(100, "2025-07-01", "Asia"),
+            ], last_page=3)
 
         fixture = {
             "events/specifications": [{"cat_slug": "aquathlon", "cat_id": 353}],
-            "events/categories": [{"cat_slug": "world-championships", "cat_id": 348}],
-            "federations/regions": [{"region_name": "Europe", "region_id": 10}],
             "events/100/programs": [program(1001)],
-            "events/200/programs": [program(2001), program(2002, "Elite Women")],
+            "events/101/programs": None,
+            "events/200/programs": [program(2001), program(2002, "Elite Women"), program(2003), program(2004)],
+            "events/300/programs": [program(3001)],
             "events/201/programs": [
                 program(2011, "Aquathlon Age Group Female 25-29"),
                 program(2012, "25-29 Male AG"),
@@ -74,6 +80,9 @@ class FetchWorldTriathlonTest(unittest.TestCase):
                 program(2016, team=True),
             ],
             "events/200/programs/2001/results": {"event_id": 200, "prog_id": 2001, "results": []},
+            "events/200/programs/2003/results": None,
+            "events/200/programs/2004/results": {"event_id": 200, "prog_id": 2004, "results": None},
+            "events/300/programs/3001/results": {"event_id": 300, "prog_id": 3001, "results": [{"position": 1}]},
             "events/201/programs/2011/results": {"event_id": 201, "prog_id": 2011, "results": [{"position": 1}]},
             "events/201/programs/2012/results": {
                 "event_id": 201, "prog_id": 2012, "results": [{"position": 1}],
@@ -90,15 +99,15 @@ class FetchWorldTriathlonTest(unittest.TestCase):
     def reply(data, **fields):
         return io.BytesIO(json.dumps({"data": data, **fields}).encode("utf-8"))
 
-    def test_combined_export_paginates_and_keeps_europe_and_worlds(self):
+    def test_worldwide_export_paginates_and_skips_missing_data(self):
         fetch.fetch_results(self.api, 2025, self.output)
         rows = [json.loads(line) for line in self.output.read_text().splitlines()]
-        self.assertEqual([row["prog_id"] for row in rows], [2001, 2011, 2012, 1001])
+        self.assertEqual([row["prog_id"] for row in rows], [2001, 2011, 2012, 3001, 1001])
         self.assertEqual(rows[0]["results"], [])
         self.assertEqual(self.requests.count("events/200/programs"), 1)
         self.assertEqual(self.requests.count("events/201/programs/2012/results"), 1)
         self.assertEqual(sorted(path.name for path in self.output.parent.iterdir()), [self.output.name])
-        self.assertIn("3 events, 4 programs", sys.stderr.getvalue())
+        self.assertIn("4 events, 5 programs", sys.stderr.getvalue())
         self.assertNotIn("fixture-key", sys.stderr.getvalue())
 
     def test_failed_download_leaves_previous_snapshot_untouched(self):
@@ -109,6 +118,12 @@ class FetchWorldTriathlonTest(unittest.TestCase):
             fetch.fetch_results(self.api, 2025, self.output)
         self.assertEqual(self.output.read_text(), "previous results\n")
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
+
+    def test_api_error_with_null_data_is_not_treated_as_empty(self):
+        self.error_path = "events/101/programs"
+        with self.assertRaisesRegex(fetch.FetchError, "reported an API error"):
+            fetch.fetch_results(self.api, 2025, self.output)
+        self.assertFalse(self.output.exists())
 
     def test_cli_defaults_to_2026_and_accepts_the_existing_api_key_variable(self):
         with (patch.object(sys, "argv", ["fetch_world_triathlon_results.py"]),
