@@ -1,4 +1,5 @@
-import { compareLabels, divisionLabel, eventCompetitors, eventDepth, eventsInGroups, fold, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
+import { compareLabels, divisionLabel, eventCompetitors, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
+import { createCompetitorPicker } from './competitor-picker.js';
 import { readViewState, writeViewState } from './view-state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +35,10 @@ let competitorChoices = new Map();
 let view = 'rankings';
 let page = 1;
 let loadVersion = 0;
+const competitorPicker = createCompetitorPicker($('competitor-picker'), () => {
+  renderDepth();
+  saveFilters();
+});
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
@@ -121,8 +126,8 @@ function restoreFilters() {
     }
   }
   syncCompetitorRace();
-  setCompetitorOptions(state.competitor);
-  if ($('competitor').value) $('competitor-filter').open = true;
+  competitorPicker.select(state.competitor);
+  if (competitorPicker.value) $('competitor-filter').open = true;
   page = state.page;
 }
 
@@ -130,7 +135,7 @@ function saveFilters() {
   if (year !== requestedYear) return;
   syncCompetitorRace();
   const event = $('event');
-  const competitor = $('competitor').value;
+  const competitor = competitorPicker.value;
   const url = writeViewState(urlFor(view, year), {
     regions: selectedGroups, races: selectedRaceIds, page, competitor,
     ...Object.fromEntries(Object.entries(filterControls).map(([key, id]) => [key, $(id).value])),
@@ -364,24 +369,10 @@ function syncCompetitorRace() {
   for (const entry of competitorChoices.values()) {
     const { program, result } = entry;
     const extra = occurrences.get(result.id) > 1 ? [dateLabel(program.date), result.time || result.status] : [];
-    entry.label = [result.name, `${program.age} ${divisionLabel(program.division)}`, result.noc, ...extra].filter(Boolean).join(' · ');
+    entry.meta = [`${program.age} ${divisionLabel(program.division)}`, result.noc, ...extra].filter(Boolean).join(' · ');
   }
-  $('competitor-search').value = '';
   $('competitor-filter').hidden = !event || !competitorChoices.size;
-  setCompetitorOptions('');
-}
-
-function setCompetitorOptions(selected = $('competitor').value) {
-  const searchKey = (value) => fold(value).replace(/[–—]/g, '-');
-  const query = searchKey($('competitor-search').value);
-  const matches = [...competitorChoices.values()].filter(({ label }) => searchKey(label).includes(query));
-  const options = matches.map(({ key, label }) => [key, label]);
-  if (competitorChoices.has(selected) && !matches.some(({ key }) => key === selected)) {
-    options.unshift([selected, competitorChoices.get(selected).label]);
-  }
-  setOptions($('competitor'), [['', 'No competitor'], ...options], false);
-  $('competitor').value = competitorChoices.has(selected) ? selected : '';
-  $('competitor-count').textContent = query ? `${countLabel(matches.length, 'match', 'matches')} in this race` : '';
+  competitorPicker.setChoices(competitorChoices);
 }
 
 function renderDepth() {
@@ -389,7 +380,7 @@ function renderDepth() {
   const event = competitorEvent;
   const categories = $('categories').value;
   const field = $('field').value;
-  const competitor = competitorChoices.get($('competitor').value);
+  const competitor = competitorChoices.get(competitorPicker.value);
   const groups = event ? eventDepth(season, event.id, { categories, field, competitor }) : [];
   $('competitor-filter').querySelector('summary').textContent = competitor ? `Compare: ${competitor.result.name}` : 'Compare a competitor';
   const status = $('competitor-status');
@@ -683,8 +674,7 @@ for (const [id, step] of [['previous', -1], ['next', 1]]) {
     $('rank-summary').scrollIntoView({ block: 'start' });
   });
 }
-$('competitor-search').addEventListener('input', () => setCompetitorOptions());
-for (const id of ['event', 'categories', 'field', 'competitor']) {
+for (const id of ['event', 'categories', 'field']) {
   $(id).addEventListener('change', () => {
     renderDepth();
     saveFilters();

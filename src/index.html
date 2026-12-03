@@ -128,11 +128,21 @@
       </div>
       <details id="competitor-filter" class="competitor-filter" hidden>
         <summary>Compare a competitor</summary>
-        <div class="filters competitor-fields">
-          <label>Find a competitor<input id="competitor-search" type="search" placeholder="Name, nation or age group" autocomplete="off"></label>
-          <label>Competitor<select id="competitor"><option value="">No competitor</option></select></label>
+        <div id="competitor-picker" class="competitor-picker">
+          <label class="sr-only" for="competitor">Competitor</label>
+          <div class="competitor-input">
+            <input id="competitor" type="text" role="combobox" aria-autocomplete="both" aria-expanded="false" aria-controls="competitor-matches" placeholder="Name or nation" autocomplete="off" autocorrect="off" spellcheck="false">
+            <button id="competitor-clear" type="button" aria-label="Clear competitor" hidden>×</button>
+            <button id="competitor-toggle" type="button" tabindex="-1" aria-label="Show competitor matches" aria-controls="competitor-matches" aria-expanded="false">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m4 6 4 4 4-4"/></svg>
+            </button>
+          </div>
+          <div id="competitor-popup" class="competitor-popup" hidden>
+            <ul id="competitor-matches" role="listbox" aria-label="Matching competitors"></ul>
+            <p id="competitor-empty" hidden>No matching competitors.</p>
+          </div>
+          <p id="competitor-count" class="sr-only" role="status"></p>
         </div>
-        <p id="competitor-count" class="competitor-count" role="status"></p>
       </details>
       <p id="competitor-status" class="competitor-status" role="status" hidden></p>
       <div id="depth-results"></div>

@@ -1,0 +1,176 @@
+import { fold } from './analysis.js';
+
+export function matchingCompetitors(choices, text) {
+  const query = fold(text);
+  if (!query) return [...choices];
+  const prefix = [];
+  const other = [];
+  for (const choice of choices) {
+    const name = fold(choice.result.name);
+    if (name.startsWith(query)) prefix.push(choice);
+    else if (name.includes(query) || [choice.result.noc, choice.result.nation].some((name) => fold(name ?? '').includes(query))) {
+      other.push(choice);
+    }
+  }
+  return prefix.concat(other);
+}
+
+export function createCompetitorPicker(root, onChange) {
+  const input = root.querySelector('#competitor');
+  const toggle = root.querySelector('#competitor-toggle');
+  const clear = root.querySelector('#competitor-clear');
+  const popup = root.querySelector('#competitor-popup');
+  const list = root.querySelector('#competitor-matches');
+  const empty = root.querySelector('#competitor-empty');
+  const count = root.querySelector('#competitor-count');
+  let choices = new Map();
+  let matches = [];
+  let selected = '';
+  let raw = '';
+  let editing = false;
+  let active = -1;
+
+  function setExpanded(expanded) {
+    popup.hidden = !expanded;
+    input.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', expanded ? 'Hide competitor matches' : 'Show competitor matches');
+  }
+
+  function updateClear() {
+    clear.hidden = !input.value && !selected;
+  }
+
+  function setActive(index, scroll = false) {
+    list.children[active]?.setAttribute('aria-selected', 'false');
+    active = index;
+    const option = list.children[active];
+    if (!option) {
+      input.removeAttribute('aria-activedescendant');
+      return;
+    }
+    option.setAttribute('aria-selected', 'true');
+    input.setAttribute('aria-activedescendant', option.id);
+    if (scroll) {
+      const top = option.offsetTop;
+      const bottom = top + option.offsetHeight;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    }
+  }
+
+  function close({ restore = true } = {}) {
+    if (restore) {
+      editing = false;
+      raw = '';
+      input.value = choices.get(selected)?.result.name ?? '';
+    } else if (input.value !== raw && editing) input.value = raw;
+    setActive(-1);
+    setExpanded(false);
+    count.textContent = '';
+    updateClear();
+  }
+
+  function show({ autocomplete = false, last = false } = {}) {
+    matches = matchingCompetitors(choices.values(), raw);
+    list.replaceChildren(...matches.map(({ key, result, meta }) => {
+      const option = document.createElement('li');
+      option.id = `competitor-option-${key}`;
+      option.dataset.key = key;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      const name = document.createElement('span');
+      name.textContent = result.name;
+      const detail = document.createElement('span');
+      detail.className = 'competitor-option-meta';
+      detail.textContent = meta;
+      option.append(name, detail);
+      return option;
+    }));
+    empty.hidden = matches.length > 0;
+    count.textContent = `${matches.length} ${matches.length === 1 ? 'match' : 'matches'} in this race`;
+    list.scrollTop = 0;
+    setExpanded(true);
+    if (!matches.length) setActive(-1);
+    else setActive(last ? matches.length - 1 : 0, last);
+
+    // Only append a suffix if the first name begins with what's typed. Surname and nation
+    // matches still highlight the first option without replacing the user's text.
+    const name = matches[0]?.result.name;
+    if (autocomplete && raw && name?.length > raw.length && fold(name.slice(0, raw.length)) === fold(raw) &&
+        (/\s$/.test(raw) === /\s$/.test(name.slice(0, raw.length)))) {
+      input.value = raw + name.slice(raw.length);
+      input.setSelectionRange(raw.length, input.value.length);
+    }
+    updateClear();
+  }
+
+  function select(key) {
+    selected = choices.has(key) ? key : '';
+    close();
+  }
+
+  function accept(key) {
+    const previous = selected;
+    select(key);
+    input.focus({ preventScroll: true });
+    if (previous !== selected) onChange();
+  }
+
+  function edit(autocomplete) {
+    raw = input.value;
+    editing = true;
+    show({ autocomplete });
+  }
+
+  input.addEventListener('input', (event) => {
+    if (event.isComposing) return;
+    edit(input.selectionStart === input.value.length && event.inputType?.startsWith('insert'));
+  });
+  input.addEventListener('compositionend', () => edit(false));
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (popup.hidden) show({ last: event.key === 'ArrowUp' });
+      else if (matches.length && !event.altKey) {
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        if (editing && input.value !== raw) input.value = raw;
+        setActive(Math.max(0, Math.min(active + step, matches.length - 1)), true);
+      }
+    } else if (event.key === 'Enter' && !popup.hidden && matches[active]) {
+      event.preventDefault();
+      accept(matches[active].key);
+    } else if (event.key === 'Escape' && (!popup.hidden || editing)) {
+      event.preventDefault();
+      close();
+    } else if (event.key === 'Tab' && (!popup.hidden || editing)) close();
+  });
+  toggle.addEventListener('mousedown', (event) => event.preventDefault());
+  toggle.addEventListener('click', () => {
+    input.focus({ preventScroll: true });
+    if (popup.hidden) show();
+    else close({ restore: false });
+  });
+  clear.addEventListener('click', () => accept(''));
+  list.addEventListener('mousedown', (event) => event.preventDefault());
+  list.addEventListener('click', (event) => {
+    const option = event.target.closest('[role="option"]');
+    if (option) accept(option.dataset.key);
+  });
+  root.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && !root.contains(event.relatedTarget)) close();
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if ((!popup.hidden || editing) && !root.contains(event.target)) close();
+  });
+
+  return {
+    get value() { return selected; },
+    setChoices(next) {
+      choices = next;
+      select('');
+    },
+    select,
+  };
+}
