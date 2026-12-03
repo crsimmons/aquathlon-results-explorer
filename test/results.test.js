@@ -80,6 +80,7 @@ test('compares every placing, preserves exact ties, uses latest metadata and exc
   const search = rankAthletes(athletes, { query: 'ana silva' });
   assert.equal(search.fieldSize, 4);
   assert.equal(search.matches[0].rank, 3);
+  assert.equal(search.matches[0].tied, false);
   assert.deepEqual(search.matches[0].tieBreak, { place: 5, count: 0, higherCount: 1, higherRank: 1 });
   const filtered = rankAthletes(athletes, { noc: 'ESP', sex: 'male', age: '30–34' });
   assert.equal(filtered.fieldSize, 1);
@@ -166,7 +167,9 @@ test('reports the first hidden difference against the next higher rank for every
     [1, null], [2, 5], [2, 5], [4, 7], [5, null],
   ]);
   assert.deepEqual(matches[3].tieBreak, { place: 7, count: 0, higherCount: 1, higherRank: 2 });
-  assert.deepEqual(rankAthletes(people, { query: 'cy' }).matches[0].tieBreak, { place: 5, count: 1, higherCount: 2, higherRank: 1 });
+  const [searched] = rankAthletes(people, { query: 'cy' }).matches;
+  assert.equal(searched.tied, true);
+  assert.deepEqual(searched.tieBreak, { place: 5, count: 1, higherCount: 2, higherRank: 1 });
 });
 
 test('converts finish times to comparable values without treating invalid times as fast finishes', () => {

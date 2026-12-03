@@ -86,6 +86,8 @@ function syncLocation() {
   } else render();
 }
 
+const periodLabel = (value) => value === allYears ? 'All years' : value;
+
 function setNotice(message, retry = false) {
   $('notice').hidden = !message;
   $('notice-message').textContent = message;
@@ -240,14 +242,12 @@ function renderRanks() {
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   page = Math.min(page, pages);
   const start = (page - 1) * pageSize;
-  const total = `${countLabel(athletes.length, 'ranked athlete')} across ${countLabel(eventCount, 'event')}`;
-  const period = year === allYears ? 'over all years' : 'this year';
   const raceLabel = countLabel(scopeRaceCount, 'race');
   const match = filters.query.trim() ? `${countLabel(matches.length, 'match', 'matches')} in a field of ${number(fieldSize)}`
-    : restricted && !filtered ? `${countLabel(fieldSize, 'ranked athlete')} across ${raceLabel}`
-      : `${countLabel(fieldSize, 'athlete')} in this field`;
-  const scope = restricted && filtered ? ` · ${raceLabel} in scope` : '';
-  summary(filtered || restricted ? `${match}${scope} · ${total} ${period}` : total);
+    : countLabel(fieldSize, 'ranked athlete');
+  summary(`${match} · ${raceLabel} in scope`);
+  $('rank-baseline').hidden = !filtered && !restricted;
+  $('rank-baseline').textContent = `${periodLabel(year)} total: ${countLabel(athletes.length, 'ranked athlete')} across ${countLabel(eventCount, 'race')}`;
   $('clear').hidden = !filtered && scopeRaceCount === groupEvents.length;
   $('rank-empty').hidden = matches.length > 0;
   $('rank-empty').textContent = rankingAthletes.length ? 'No ranked athletes match these filters.'
@@ -261,7 +261,13 @@ function renderRanks() {
   $('page-info').textContent = `Page ${number(page)} of ${number(pages)}`;
   $('rank-rows').replaceChildren(...matches.slice(start, start + pageSize).map((athlete, index) => {
     const tr = element('tr');
-    const rank = element('td', number(athlete.rank), 'rank-number');
+    const rank = element('td', undefined, athlete.rank >= 1000 ? 'rank-number long-rank' : 'rank-number');
+    if (athlete.tied) {
+      const equals = element('span', '=', 'rank-tie');
+      equals.setAttribute('aria-hidden', 'true');
+      rank.append(equals, element('span', 'Tied at ', 'sr-only'));
+    }
+    rank.append(number(athlete.rank));
     const name = element('th', undefined, 'athlete');
     name.scope = 'row';
     const meta = [athlete.noc || 'Nation unknown', athlete.age, divisionLabel(athlete.division)];
@@ -339,7 +345,7 @@ function depthChart(group, event, field) {
     section.append(element('p', `“If added” shows where each athlete’s time would place in the ${division} field on its own.`, 'depth-note'));
   }
   if (total) {
-    section.append(element('p', 'Markers 1–4 show category places. Select a place for athlete details.', 'depth-note'));
+    section.append(element('p', 'Badges 1–4 show category place. The number beside each badge is the overall place. Select a result for details.', 'depth-note'));
   }
 
   const frame = element('div', undefined, `table-frame depth-frame${total ? '' : ' depth-unranked'}`);
@@ -441,7 +447,8 @@ function ordinal(place) {
 }
 
 function tieBreakLabel({ place, count, higherCount, higherRank }) {
-  return `${ordinal(place)}-place finishes: ${number(count)} vs ${number(higherCount)} at rank ${number(higherRank)}`;
+  const outcome = `${ordinal(place)}-place finish`;
+  return `${countLabel(count, outcome, `${outcome}es`)} (rank ${number(higherRank)} has ${number(higherCount)})`;
 }
 
 function raceItem(result, program, event, comparison) {

@@ -64,7 +64,10 @@
         <label class="search">Athlete name<input type="search" id="search" placeholder="Find an athlete" autocomplete="off"></label>
       </div>
       <div class="result-line">
-        <p id="rank-summary" role="status"></p>
+        <div>
+          <p id="rank-summary" role="status"></p>
+          <p id="rank-baseline" hidden></p>
+        </div>
         <button id="clear" class="text-button" type="button" hidden>Clear ranking filters</button>
       </div>
       <div id="rank-empty" class="empty" hidden>No ranked athletes match these filters.</div>
@@ -91,8 +94,8 @@
       </div>
       <details class="method">
         <summary>How rankings work</summary>
-        <p>Rankings count published age-group placings from the checked races. When the four visible counts match but the ranks differ, the note shows the first lower placing that separates them. Athletes with identical counts at every placing share a rank. Select an athlete to see their recorded results.</p>
-        <p>Nation, category and age group come from the athlete’s latest recorded race in the selection. Those filters rank athletes within the selected group. A name search does not change their ranks.</p>
+        <p>Rankings count published age-group placings from the checked races. When the four visible counts match but the ranks differ, the note shows the first lower placing that separates them. An equals sign marks a shared rank. Select an athlete to see their recorded results.</p>
+        <p>Nation, athlete category and age group come from the latest recorded race in the selection. The division shown next to an athlete’s age group is their race division (Female or Open). Name search does not change rank.</p>
       </details>
     </section>
     <section id="depth" aria-labelledby="depth-heading" hidden>

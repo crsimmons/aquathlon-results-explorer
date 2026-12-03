@@ -60,7 +60,7 @@ h1 { font-size: clamp(1.65rem, 4vw, 2.45rem); font-weight: 700; letter-spacing: 
 .checkbox-options label:has(:disabled) { color: var(--muted); cursor: default; }
 .checkbox-options input { flex: none; min-height: 0; width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
 button, select, input { font: inherit; color: inherit; }
-button, input, select { border: 1px solid #90aaa6; background-color: var(--paper); border-radius: .35rem; }
+button, input, select { border: 1px solid #668781; background-color: var(--paper); border-radius: .35rem; }
 input, select { min-width: 0; min-height: 2.75rem; padding: .4rem .6rem; font-size: 1rem; font-weight: 500; }
 select {
   appearance: none;
@@ -77,7 +77,8 @@ button[aria-disabled='true'] { cursor: default; color: var(--muted); background-
 input::placeholder { opacity: 1; color: var(--muted); }
 
 .result-line { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; min-height: 3.5rem; padding-block: .35rem; }
-.result-line p { color: var(--muted); font-size: .9375rem; font-weight: 600; scroll-margin-block: 1rem; }
+#rank-summary { font-weight: 650; scroll-margin-block: 1rem; }
+#rank-baseline { color: var(--muted); font-size: .875rem; }
 .text-button { background: none; color: var(--accent); border: 0; padding-inline: .35rem; }
 .empty, .notice { padding: 1rem; background: var(--paper); border: 1px solid var(--line); border-radius: .6rem; }
 .notice button { margin-top: .8rem; }
@@ -142,7 +143,7 @@ tbody tr:last-child > :last-child { border-bottom-right-radius: .6rem; }
 .depth-places { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
 .depth-slot { display: grid; align-content: start; gap: .25rem; }
 .depth-result, .depth-missing { display: flex; align-items: center; justify-content: center; gap: .25rem; min-height: 2.75rem; padding: .2rem .15rem; }
-.depth-result { background: var(--paper); border-color: var(--line); }
+.depth-result { background: var(--paper); }
 .depth-result:hover .depth-value { text-decoration: underline; text-underline-offset: .2em; }
 .depth-value { font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .depth-missing { color: var(--muted); }
@@ -191,7 +192,9 @@ tbody tr:last-child > :last-child { border-bottom-right-radius: .6rem; }
   .season select { padding-inline: .38rem 1.25rem; background-position: right .24rem center; }
   .filters { gap: .55rem; padding: .6rem; }
   .filters select { background-position: right .35rem center; padding-inline-end: 1.5rem; }
-  .rank-col { width: 2.55rem; }
+  .rank-col { width: 2.75rem; }
+  .long-rank { font-size: .8125rem; }
+  .long-rank .rank-tie { display: block; line-height: 1; }
   .place-col { width: 2.55rem; }
   .place-col:nth-child(4) { width: 2.9rem; }
   .place-col:nth-child(5) { width: 3.25rem; }

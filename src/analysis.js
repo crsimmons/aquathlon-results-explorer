@@ -73,7 +73,10 @@ export function rankAthletes(athletes, { noc = '', sex = '', age = '', query = '
         : null;
       rank = index + 1;
     }
-    return fold(athlete.name).includes(name) ? [{ ...athlete, rank, tieBreak }] : [];
+    if (!fold(athlete.name).includes(name)) return [];
+    const lower = field[index + 1];
+    const tied = Boolean(higher && place === undefined || lower && firstDifference(athlete, lower) === undefined);
+    return [{ ...athlete, rank, tied, tieBreak }];
   });
   return { matches, fieldSize: field.length };
 }
