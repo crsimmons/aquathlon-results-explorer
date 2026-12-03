@@ -1,4 +1,4 @@
-import { compareLabels, divisionLabel, eventCompetitors, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
+import { compareLabels, competitorFromKey, competitorInRace, divisionLabel, eventCompetitors, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
 import { createCompetitorPicker } from './competitor-picker.js';
 import { readViewState, writeViewState } from './view-state.js';
 
@@ -32,10 +32,12 @@ let scopeRaceCount;
 let eventById;
 let competitorEvent;
 let competitorChoices = new Map();
+let competitorSelection;
 let view = 'rankings';
 let page = 1;
 let loadVersion = 0;
-const competitorPicker = createCompetitorPicker($('competitor-picker'), () => {
+const competitorPicker = createCompetitorPicker($('competitor-picker'), (choice) => {
+  competitorSelection = choice;
   renderDepth();
   saveFilters();
 });
@@ -125,9 +127,10 @@ function restoreFilters() {
       if (control instanceof HTMLSelectElement && control.selectedIndex === -1) control.selectedIndex = 0;
     }
   }
+  competitorSelection = competitorFromKey(season, state.competitor);
   syncCompetitorRace();
-  competitorPicker.select(state.competitor);
-  if (competitorPicker.value) $('competitor-filter').open = true;
+  competitorPicker.select(raceSelection());
+  if (competitorSelection) $('competitor-filter').open = true;
   page = state.page;
 }
 
@@ -135,7 +138,7 @@ function saveFilters() {
   if (year !== requestedYear) return;
   syncCompetitorRace();
   const event = $('event');
-  const competitor = competitorPicker.value;
+  const competitor = competitorSelection?.key ?? '';
   const url = writeViewState(urlFor(view, year), {
     regions: selectedGroups, races: selectedRaceIds, page, competitor,
     ...Object.fromEntries(Object.entries(filterControls).map(([key, id]) => [key, $(id).value])),
@@ -359,6 +362,10 @@ function distanceLabel(course) {
   }).join(' / ');
 }
 
+function raceSelection() {
+  return competitorInRace(competitorSelection, competitorChoices) ?? competitorSelection;
+}
+
 function syncCompetitorRace() {
   const event = eventById.get(Number($('event').value));
   if (event === competitorEvent) return;
@@ -371,8 +378,7 @@ function syncCompetitorRace() {
     const extra = occurrences.get(result.id) > 1 ? [dateLabel(program.date), result.time || result.status] : [];
     entry.meta = [`${program.age} ${divisionLabel(program.division)}`, result.noc, ...extra].filter(Boolean).join(' · ');
   }
-  $('competitor-filter').hidden = !event || !competitorChoices.size;
-  competitorPicker.setChoices(competitorChoices);
+  competitorPicker.setChoices(competitorChoices, raceSelection());
 }
 
 function renderDepth() {
@@ -382,10 +388,16 @@ function renderDepth() {
   const field = $('field').value;
   const competitor = competitorChoices.get(competitorPicker.value);
   const groups = event ? eventDepth(season, event.id, { categories, field, competitor }) : [];
-  $('competitor-filter').querySelector('summary').textContent = competitor ? `Compare: ${competitor.result.name}` : 'Compare a competitor';
+  const picker = $('competitor-filter');
+  picker.hidden = !event || (!competitorChoices.size && !competitorSelection);
+  const name = (competitor ?? competitorSelection)?.result.name;
+  picker.querySelector('summary').textContent = name ? `Compare: ${name}` : 'Compare a competitor';
   const status = $('competitor-status');
-  status.hidden = !competitor;
-  if (competitor) {
+  status.hidden = !competitorSelection;
+  if (competitorSelection && !competitor) {
+    status.textContent = event ? `No age-group result for ${name} in this race. They’re still selected.`
+      : `Select a race to compare ${name}.`;
+  } else if (competitor) {
     const { result, program } = competitor;
     const active = groups.find(({ overlay }) => overlay);
     const timed = result.place !== null && timeInMillis(result.time) !== null;

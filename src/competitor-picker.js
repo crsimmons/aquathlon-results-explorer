@@ -25,7 +25,7 @@ export function createCompetitorPicker(root, onChange) {
   const count = root.querySelector('#competitor-count');
   let choices = new Map();
   let matches = [];
-  let selected = '';
+  let selected;
   let raw = '';
   let editing = false;
   let active = -1;
@@ -63,7 +63,7 @@ export function createCompetitorPicker(root, onChange) {
     if (restore) {
       editing = false;
       raw = '';
-      input.value = choices.get(selected)?.result.name ?? '';
+      input.value = selected?.result.name ?? '';
     } else if (input.value !== raw && editing) input.value = raw;
     setActive(-1);
     setExpanded(false);
@@ -105,16 +105,17 @@ export function createCompetitorPicker(root, onChange) {
     updateClear();
   }
 
-  function select(key) {
-    selected = choices.has(key) ? key : '';
+  function select(choice) {
+    selected = choice;
     close();
   }
 
   function accept(key) {
-    const previous = selected;
-    select(key);
+    const next = choices.get(key);
+    const changed = selected?.key !== next?.key;
+    select(next);
     input.focus({ preventScroll: true });
-    if (previous !== selected) onChange();
+    if (changed) onChange(next);
   }
 
   function edit(autocomplete) {
@@ -166,10 +167,10 @@ export function createCompetitorPicker(root, onChange) {
   });
 
   return {
-    get value() { return selected; },
-    setChoices(next) {
+    get value() { return selected?.key ?? ''; },
+    setChoices(next, choice) {
       choices = next;
-      select('');
+      select(choice);
     },
     select,
   };

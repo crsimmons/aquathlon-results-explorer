@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { combineSeasons, prepareSeason } from '../scripts/source.mjs';
-import { eventCompetitors, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
+import { competitorFromKey, competitorInRace, eventCompetitors, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
 
 const course = [{ segment: 'Swim', distance: 1000 }, { segment: 'Run', distance: 5000 }];
 const result = (id, place, time = '00:30:00', fields = {}) => ({
@@ -262,6 +262,22 @@ test('plots a competitor by time while distinguishing official and hypothetical 
     { actual: false, place: 2, fieldSize: 1, tied: false },
   ]);
   assert.equal(eventDepth(season, 100, { competitor: eventCompetitors(season, 200)[0] }).some(({ overlay }) => overlay), false);
+});
+
+test('retains the competitor by ID across races, choosing a timed result if there is more than one', () => {
+  const season = seasonOf(
+    program(1, [result(1, 2)]),
+    program(2, [result(1, 'DNF')], { event_id: 200 }),
+    program(3, [result(1, 3)], { event_id: 200 }),
+    program(4, [result(2, 1, '00:28:00', { athlete_full_name: 'Athlete 1' })], { event_id: 300 }),
+  );
+  const entries = (eventId) => new Map(eventCompetitors(season, eventId).map((entry) => [entry.key, entry]));
+  const selected = competitorFromKey(season, '1-1');
+  assert.equal(competitorInRace(selected, entries(100)).key, '1-1');
+  assert.equal(competitorInRace(selected, entries(200)).key, '3-1');
+  assert.equal(competitorInRace(selected, entries(300)), undefined);
+  assert.equal(competitorFromKey(season, '2-2'), undefined);
+  assert.equal(competitorFromKey(season, 'bogus'), undefined);
 });
 
 test('retains the recorded category result without projecting invalid times or unverified courses', () => {

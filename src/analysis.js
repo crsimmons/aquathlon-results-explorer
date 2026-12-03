@@ -87,6 +87,23 @@ export function eventCompetitors(season, eventId) {
   ).sort((a, b) => compareLabels(a.result.name, b.result.name) || compareLabels(a.program.age, b.program.age));
 }
 
+export function competitorFromKey(season, key) {
+  if (!/^\d+-\d+$/.test(key)) return undefined;
+  const [programId, athleteId] = key.split('-').map(Number);
+  const program = season.programs.find(({ id }) => id === programId);
+  const result = program?.results.find(({ id }) => id === athleteId);
+  return result ? { key: `${program.id}-${result.id}`, result, program } : undefined;
+}
+
+export function competitorInRace(selection, choices) {
+  if (!selection) return undefined;
+  const exact = choices.get(selection.key);
+  if (exact) return exact;
+  const entries = [...choices.values()].filter(({ result }) => result.id === selection.result.id);
+  const placed = entries.filter(({ result }) => result.place !== null);
+  return placed.find(({ result }) => timeInMillis(result.time) !== null) ?? placed[0] ?? entries[0];
+}
+
 function timedFinishes(results) {
   return results.filter((result) => result.place !== null).map((result) => timeInMillis(result.time))
     .filter((ms) => ms !== null).sort((a, b) => a - b);
