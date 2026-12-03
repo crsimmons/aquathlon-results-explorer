@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { combineSeasons, prepareSeason } from '../scripts/source.mjs';
-import { eventDepth, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
+import { eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
 
 const course = [{ segment: 'Swim', distance: 1000 }, { segment: 'Run', distance: 5000 }];
 const result = (id, place, time = '00:30:00', fields = {}) => ({
@@ -89,19 +89,25 @@ test('compares every placing, preserves exact ties, uses latest metadata and exc
   assert.equal(rankAthletes(athletes, { age: '25–29' }).fieldSize, 0);
 });
 
-test('includes all Europe-region races and Worlds anywhere but excludes other regions and the World multisport umbrella', () => {
-  const worlds = { event_region_name: 'Asia', event_categories: [{ cat_id: 348 }] };
+test('keeps worldwide results and groups Worlds separately from the host region', () => {
   const season = seasonOf(
     program(1, [result(1, 1)], { event: { event_region_name: ' Europe ' } }),
-    program(2, [result(1, 1)], { event_id: 200, event: { ...worlds, event_specifications: [{ cat_id: 353 }, { cat_parent_id: 353 }] } }),
-    program(3, [result(3, 1)], { event_id: 300, event: { event_region_name: 'Africa', event_categories: [{ cat_name: 'Continental Championships' }] } }),
-    program(4, [result(4, 1)], { event_id: 400, event: { event_region_id: 10 } }),
-    program(5, [result(5, 1)], { event_id: 500, event: { ...worlds, event_specifications: [{ cat_id: 353 }, { cat_id: 354 }] } }),
-    program(6, [result(6, 1)], { event_id: 600, event: {} }),
+    program(2, [result(1, 1)], { event_id: 200, event: { event_region_name: 'Asia', event_categories: [{ cat_id: 348 }] } }),
+    program(3, [result(3, 1)], { event_id: 300, event: { event_region_id: 12 } }),
+    program(4, [result(4, 1)], { event_id: 400, event: { event_region_id: 13 } }),
+    program(5, [], { event_id: 500, event: { event_region_id: 11 } }),
+    program(6, [], { event_id: 600, event: { event_region_id: 14 } }),
+    program(7, [], { event_id: 700, event: { event_region_id: 10, event_categories: [{ cat_name: 'World Championships' }] } }),
+    program(8, [], { event_id: 800, event: {} }),
   );
-  assert.deepEqual(season.events.map(({ id }) => id), [100, 200, 400]);
-  assert.deepEqual(season.programs.map(({ id }) => id), [1, 2, 4]);
-  assert.equal(rankAthletes(seasonAthletes(season)).matches[0].finishes, 2);
+  assert.deepEqual(season.events.map(({ group }) => group), ['europe', 'worlds', 'africa', 'asia', 'americas', 'oceania', 'worlds', 'unknown']);
+  const ids = (groups) => eventsInGroups(season.events, groups).map(({ id }) => id);
+  assert.deepEqual(ids(new Set(['europe', 'worlds'])), [100, 200, 700]);
+  assert.deepEqual(ids(new Set(['asia', 'africa'])), [300, 400]);
+  assert.deepEqual(ids(new Set()), []);
+  assert.equal(ids(null).length, 8);
+  const included = new Set(ids(new Set(['europe', 'worlds'])));
+  assert.equal(rankAthletes(seasonAthletes(season, included)).matches[0].finishes, 2);
 });
 
 test('combines years without double-counting a repeated program and uses the latest athlete metadata', () => {
@@ -160,8 +166,7 @@ test('reports the first hidden difference against the next higher rank for every
     [1, null], [2, 5], [2, 5], [4, 7], [5, null],
   ]);
   assert.deepEqual(matches[3].tieBreak, { place: 7, count: 0, higherCount: 1, higherRank: 2 });
-  assert.deepEqual(rankAthletes(people, { query: 'cy' }).matches[0].tieBreak,
-    { place: 5, count: 1, higherCount: 2, higherRank: 1 });
+  assert.deepEqual(rankAthletes(people, { query: 'cy' }).matches[0].tieBreak, { place: 5, count: 1, higherCount: 2, higherRank: 1 });
 });
 
 test('converts finish times to comparable values without treating invalid times as fast finishes', () => {

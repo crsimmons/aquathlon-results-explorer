@@ -32,6 +32,28 @@
       <p id="notice-message" role="status">Loading results…</p>
       <button type="button" id="retry" hidden>Try again</button>
     </div>
+    <div id="race-scope" class="race-scope" aria-label="Race filters" role="group" hidden>
+      <div class="scope-controls">
+        <details id="group-filter">
+          <summary id="group-summary">Race regions: all</summary>
+          <fieldset aria-describedby="group-hint">
+            <legend class="sr-only">Race regions to include</legend>
+            <div id="group-options" class="checkbox-options group-options"></div>
+            <button id="all-groups" class="text-button" type="button" hidden>Show all regions</button>
+          </fieldset>
+        </details>
+        <details id="race-filter">
+          <summary id="race-summary">Races: all</summary>
+          <fieldset aria-describedby="race-hint">
+            <legend class="sr-only">Races to include in rankings</legend>
+            <p id="race-hint">Check the races to include.</p>
+            <div id="race-options" class="checkbox-options"></div>
+            <button id="all-races" class="text-button" type="button" hidden>Show all races</button>
+          </fieldset>
+        </details>
+      </div>
+      <p id="group-hint">Worlds are listed separately from their host region.</p>
+    </div>
     <section id="rankings" aria-labelledby="rank-heading" hidden>
       <h1 id="rank-heading">Athlete rankings</h1>
       <p class="intro">Ranked by golds, then silvers, bronzes and counts of each lower finish in order.</p>
@@ -40,14 +62,6 @@
         <label>Category<select id="sex"></select></label>
         <label>Latest age group<select id="age"></select></label>
         <label class="search">Athlete name<input type="search" id="search" placeholder="Find an athlete" autocomplete="off"></label>
-        <details id="race-filter" class="race-filter">
-          <summary id="race-summary">Races: all</summary>
-          <fieldset aria-describedby="race-hint">
-            <legend class="sr-only">Races to include in rankings</legend>
-            <p id="race-hint"></p>
-            <div id="race-options" class="checkbox-options"></div>
-          </fieldset>
-        </details>
       </div>
       <div class="result-line">
         <p id="rank-summary" role="status"></p>
@@ -77,7 +91,7 @@
       </div>
       <details class="method">
         <summary>How rankings work</summary>
-        <p>Published age-group placings count across the races you select, or all included races if you choose none. When the four visible counts match but the ranks differ, the note shows the first lower placing that separates the ranks. Athletes with identical counts at every placing share a rank. Select an athlete to see their recorded results in the included races.</p>
+        <p>Rankings count published age-group placings from the checked races. When the four visible counts match but the ranks differ, the note shows the first lower placing that separates them. Athletes with identical counts at every placing share a rank. Select an athlete to see their recorded results.</p>
         <p>Nation, category and age group come from the athlete’s latest recorded race in the selection. Those filters rank athletes within the selected group. A name search does not change their ranks.</p>
       </details>
     </section>

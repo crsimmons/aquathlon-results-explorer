@@ -1,4 +1,4 @@
-import { compareLabels, divisionLabel, eventDepth, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
+import { compareLabels, divisionLabel, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
 
 const $ = (id) => document.getElementById(id);
 const nav = [...document.querySelectorAll('[data-view]')];
@@ -12,13 +12,19 @@ const places = ['Gold', 'Silver', 'Bronze', '4th'];
 const placeClasses = ['gold', 'silver', 'bronze', 'fourth'];
 const pageSize = 20;
 const allYears = 'all';
+const groupLabels = {
+  africa: 'Africa', americas: 'Americas', asia: 'Asia', europe: 'Europe', oceania: 'Oceania',
+  worlds: 'Worlds', unknown: 'Region not recorded',
+};
 const eventOptionLabel = (event) => year === allYears && event.year ? `${event.year} — ${event.shortTitle}` : event.shortTitle;
 let years;
 let year;
 let season;
 let athletes;
 let rankingAthletes;
-let selectedRaceIds = new Set();
+let selectedGroups = null;
+let groupEvents;
+let selectedRaceIds = null;
 let scopeRaceCount;
 let eventById;
 let view = 'rankings';
@@ -72,8 +78,12 @@ function syncLocation() {
     if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  if (targetYear && targetYear !== year) loadYear(targetYear);
-  else render();
+  if (targetYear && targetYear !== year) {
+    selectedGroups = null;
+    selectedRaceIds = null;
+    page = 1;
+    loadYear(targetYear);
+  } else render();
 }
 
 function setNotice(message, retry = false) {
@@ -114,7 +124,8 @@ async function loadYear(targetYear) {
   const period = targetYear === allYears ? 'all years' : targetYear;
   setNotice(`Loading results for ${period}…`);
   try {
-    const data = await getJSON(`./data/${targetYear}.json`);
+    // Version the season URL so cached exports without region data aren't reused.
+    const data = await getJSON(`./data/${targetYear}.json?schema=2`);
     if (version !== loadVersion) return;
     const people = seasonAthletes(data);
     const nations = new Map();
@@ -130,10 +141,8 @@ async function loadYear(targetYear) {
     eventById = new Map(data.events.map((event) => [event.id, event]));
     athletes = people;
     season = data;
-    const choices = data.events.map((event) => [String(event.id), eventOptionLabel(event)]);
-    setOptions($('event'), choices.length ? choices : [['', 'No events']]);
-    $('event').disabled = !choices.length;
-    setRaceOptions();
+    setGroupOptions();
+    applyGroupScope();
     setNotice('');
     renderCoverage();
     render();
@@ -147,6 +156,8 @@ async function loadYear(targetYear) {
 }
 
 function render() {
+  $('race-scope').hidden = !season;
+  $('race-filter').hidden = view !== 'rankings';
   $('rankings').hidden = !season || view !== 'rankings';
   $('depth').hidden = !season || view !== 'depth';
   $('coverage').hidden = !season;
@@ -161,37 +172,63 @@ function summary(text) {
   if (node.textContent !== text) node.textContent = text;
 }
 
-function checkboxOption(name, value, checked) {
+function checkboxOption(name, value, checked, count) {
   const label = element('label');
   const checkbox = element('input');
   checkbox.type = 'checkbox';
   checkbox.value = value;
-  checkbox.checked = checked;
-  label.append(checkbox, element('span', name));
+  checkbox.disabled = count === 0;
+  checkbox.checked = checked && !checkbox.disabled;
+  const text = element('span', name);
+  if (count !== undefined) text.append(element('span', ` (${number(count)})`, 'group-count'));
+  label.append(checkbox, text);
   return label;
 }
 
+function setGroupOptions() {
+  const counts = new Map();
+  for (const { group = 'unknown' } of season.events) {
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  if (selectedGroups !== null) {
+    selectedGroups = new Set([...selectedGroups].filter((group) => counts.has(group)));
+    if (selectedGroups.size === counts.size) selectedGroups = null;
+  }
+  $('group-options').replaceChildren(...Object.entries(groupLabels)
+    .filter(([key]) => key !== 'unknown' || counts.has(key))
+    .map(([key, name]) => checkboxOption(name, key, selectedGroups === null || selectedGroups.has(key), counts.get(key) ?? 0)));
+}
+
+function applyGroupScope() {
+  const groups = selectedGroups ? Object.keys(groupLabels).filter((group) => selectedGroups.has(group)) : null;
+  const scope = groups === null ? 'all'
+    : groups.length > 2 ? `${number(groups.length)} selected` : groups.map((group) => groupLabels[group]).join(' + ') || 'none';
+  $('group-summary').textContent = `Race regions: ${scope}`;
+  $('all-groups').hidden = groups === null;
+  groupEvents = eventsInGroups(season.events, selectedGroups);
+  const choices = groupEvents.map((event) => [String(event.id), eventOptionLabel(event)]);
+  setOptions($('event'), choices.length ? choices : [['', 'No events']]);
+  $('event').disabled = !choices.length;
+  setRaceOptions();
+}
+
 function setRaceOptions() {
-  const events = season.events;
-  $('race-hint').textContent = !events.length ? 'No races available.'
-    : events.length === 1 ? 'Only one race is available.'
-      : 'Choose any combination. Leave all unchecked to include every race.';
-  $('race-options').replaceChildren(...events.map((event) => checkboxOption(eventOptionLabel(event), String(event.id), selectedRaceIds.has(event.id))));
+  const events = groupEvents;
+  $('race-hint').textContent = events.length ? 'Check the races to include.' : 'No races in the selected regions.';
+  $('race-options').replaceChildren(...events.map((event) =>
+    checkboxOption(eventOptionLabel(event), String(event.id), selectedRaceIds === null || selectedRaceIds.has(event.id))));
   updateRaceScope();
 }
 
 function updateRaceScope() {
-  const checked = $('race-options').querySelectorAll('input:checked');
-  selectedRaceIds = new Set(Array.from(checked, (input) => Number(input.value)));
-  const total = season.events.length;
-  const count = selectedRaceIds.size;
-  const restricted = count > 0 && count < total;
-  scopeRaceCount = restricted ? count : total;
-  rankingAthletes = restricted ? seasonAthletes(season, selectedRaceIds) : athletes;
-  const label = !total ? 'none available' : total === 1 ? eventOptionLabel(season.events[0])
-    : restricted ? `${number(count)} of ${number(total)} selected` : `all ${number(total)}`;
+  const total = groupEvents.length;
+  const raceIds = new Set(groupEvents.map(({ id }) => id).filter((id) => selectedRaceIds === null || selectedRaceIds.has(id)));
+  scopeRaceCount = raceIds.size;
+  rankingAthletes = scopeRaceCount === season.events.length ? athletes : seasonAthletes(season, raceIds);
+  const label = !total ? 'none available' : scopeRaceCount === total ? `all ${number(total)}`
+    : `${number(scopeRaceCount)} of ${number(total)} selected`;
   $('race-summary').textContent = `Races: ${label}`;
-  page = 1;
+  $('all-races').hidden = scopeRaceCount === total;
 }
 
 function renderRanks() {
@@ -211,10 +248,12 @@ function renderRanks() {
       : `${countLabel(fieldSize, 'athlete')} in this field`;
   const scope = restricted && filtered ? ` · ${raceLabel} in scope` : '';
   summary(filtered || restricted ? `${match}${scope} · ${total} ${period}` : total);
-  $('clear').hidden = !filtered && !restricted;
+  $('clear').hidden = !filtered && scopeRaceCount === groupEvents.length;
   $('rank-empty').hidden = matches.length > 0;
   $('rank-empty').textContent = rankingAthletes.length ? 'No ranked athletes match these filters.'
-    : restricted ? 'No published age-group placings in the included races.' : 'No published age-group placings for the selected period.';
+    : eventCount && !groupEvents.length ? 'No races in the selected regions. Choose another region or show all.'
+      : groupEvents.length && !scopeRaceCount ? 'No races selected. Check a race or show all races.'
+        : restricted ? 'No published age-group placings in the included races.' : 'No published age-group placings for the selected period.';
   $('rank-table').hidden = !matches.length;
   $('pager').hidden = pages === 1;
   $('previous').setAttribute('aria-disabled', String(page <= 1));
@@ -267,7 +306,9 @@ function renderDepth() {
   const groups = event ? eventDepth(season, event.id, { categories, field }) : [];
   const container = $('depth-results');
   if (!groups.length) {
-    const empty = event ? 'No categories match this selection for this event.' : 'No age-group events for the selected period.';
+    const empty = event ? 'No categories match this selection for this event.'
+      : season.events.length ? 'No races in the selected regions. Choose another region or show all.'
+        : 'No age-group events for the selected period.';
     container.replaceChildren(element('p', empty, 'empty'));
     return;
   }
@@ -458,22 +499,48 @@ $('retry').addEventListener('click', () => {
   if (years) loadYear(year);
   else start();
 });
-for (const id of ['nation', 'sex', 'age', 'search']) {
-  $(id).addEventListener(id === 'search' ? 'input' : 'change', () => {
-    page = 1;
-    renderRanks();
-  });
+function renderFirstPage() {
+  page = 1;
+  render();
 }
-$('race-options').addEventListener('change', () => {
+for (const id of ['nation', 'sex', 'age', 'search']) {
+  $(id).addEventListener(id === 'search' ? 'input' : 'change', renderFirstPage);
+}
+$('group-options').addEventListener('change', () => {
+  const options = [...$('group-options').querySelectorAll('input:enabled')];
+  const checked = options.filter((input) => input.checked);
+  selectedGroups = checked.length === options.length ? null : new Set(checked.map((input) => input.value));
+  applyGroupScope();
+  renderFirstPage();
+});
+$('all-groups').addEventListener('click', () => {
+  selectedGroups = null;
+  for (const input of $('group-options').querySelectorAll('input:enabled')) input.checked = true;
+  $('group-summary').focus();
+  applyGroupScope();
+  renderFirstPage();
+});
+$('race-options').addEventListener('change', ({ target }) => {
+  const checked = selectedRaceIds ?? new Set(season.events.map(({ id }) => id));
+  const id = Number(target.value);
+  if (target.checked) checked.add(id);
+  else checked.delete(id);
+  selectedRaceIds = checked.size === season.events.length ? null : checked;
   updateRaceScope();
-  renderRanks();
+  renderFirstPage();
+});
+$('all-races').addEventListener('click', () => {
+  selectedRaceIds = null;
+  $('race-summary').focus();
+  setRaceOptions();
+  renderFirstPage();
 });
 $('clear').addEventListener('click', () => {
   for (const id of ['nation', 'sex', 'age', 'search']) $(id).value = '';
-  for (const input of $('race-options').querySelectorAll('input:checked')) input.checked = false;
+  selectedRaceIds = null;
   $('nation').focus();
-  updateRaceScope();
-  renderRanks();
+  setRaceOptions();
+  renderFirstPage();
 });
 for (const [id, step] of [['previous', -1], ['next', 1]]) {
   $(id).addEventListener('click', () => {

@@ -21,19 +21,16 @@ function isoDate(value) {
 const label = (value) => typeof value === 'string' ? value.trim() : '';
 const hasId = (value) => Number.isSafeInteger(value) && value > 0;
 
-const europeRegionId = 10;
 const worldChampionshipsId = 348;
-const aquathlonId = 353;
+const regionIds = new Map([[10, 'europe'], [11, 'americas'], [12, 'africa'], [13, 'asia'], [14, 'oceania']]);
+const regionNames = new Set(regionIds.values());
 
-function eventInScope(event) {
-  const region = label(event.event_region_name).toLowerCase();
-  if (region === 'europe' || (!region && event.event_region_id === europeRegionId)) return true;
-
+function competitionGroup(event) {
   const worlds = Array.isArray(event.event_categories) && event.event_categories.some((category) =>
     category?.cat_id === worldChampionshipsId || label(category?.cat_name).toLowerCase() === 'world championships');
-  // Exclude a multisport umbrella listing when it is tagged with other sports.
-  return worlds && (!Array.isArray(event.event_specifications) || event.event_specifications.every((spec) =>
-    spec?.cat_id === aquathlonId || spec?.cat_parent_id === aquathlonId));
+  if (worlds) return 'worlds';
+  const region = label(event.event_region_name).toLowerCase();
+  return regionIds.get(event.event_region_id) ?? (regionNames.has(region) ? region : 'unknown');
 }
 
 function sourceLink(value) {
@@ -67,7 +64,7 @@ export function prepareSeason(text, file = 'results') {
       if (!row || typeof row.prog_name !== 'string') throw new Error('Expected a program with a name');
       const category = parseAgeGroup(row);
       const event = row.event ?? {};
-      if (!category || row.is_race === false || row.team === true || !eventInScope(event)) continue;
+      if (!category || row.is_race === false || row.team === true) continue;
       if (!hasId(row.event_id) || !hasId(row.prog_id) || !Array.isArray(row.results)) {
         throw new Error('Expected event and program IDs and a results array');
       }
@@ -83,7 +80,8 @@ export function prepareSeason(text, file = 'results') {
           id: row.event_id,
           title,
           name: championship?.[2] ?? title,
-          shortTitle: championship ? `${championship[2]} (${championship[1] === 'Europe' ? 'European' : 'World'} Championships)` : title,
+          shortTitle: championship ? `${championship[2]} (${championship[1] === 'Europe' ? 'European' : 'World'} Championships)` : title.replace(/^\d{4}\s+/, ''),
+          group: competitionGroup(event),
           date: eventDate ?? date,
           url: sourceLink(event.event_listing),
         });

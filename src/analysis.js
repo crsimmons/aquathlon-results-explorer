@@ -2,6 +2,10 @@ const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 export const compareLabels = collator.compare;
 export const divisionLabel = (division) => division === 'female' ? 'Female' : 'Open';
 
+export function eventsInGroups(events, groups) {
+  return groups === null ? events : events.filter((event) => groups.has(event.group ?? 'unknown'));
+}
+
 export function timeInMillis(time) {
   if (typeof time !== 'string') return null;
   const match = /^(\d+):([0-5]\d):([0-5]\d)(?:[.,](\d{1,3}))?$/.exec(time);
