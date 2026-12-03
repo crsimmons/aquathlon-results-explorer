@@ -1,4 +1,4 @@
-import { compareLabels, divisionLabel, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
+import { compareLabels, divisionLabel, eventCompetitors, eventDepth, eventsInGroups, fold, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
 import { readViewState, writeViewState } from './view-state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +29,8 @@ let groupEvents;
 let selectedRaceIds = null;
 let scopeRaceCount;
 let eventById;
+let competitorEvent;
+let competitorChoices = new Map();
 let view = 'rankings';
 let page = 1;
 let loadVersion = 0;
@@ -74,7 +76,7 @@ function updateNav() {
 function navigate(targetView, targetYear) {
   const url = urlFor(targetView, targetYear);
   if (targetYear !== requestedYear) {
-    for (const key of ['regions', 'races', 'event', 'page']) url.searchParams.delete(key);
+    for (const key of ['regions', 'races', 'event', 'competitor', 'page']) url.searchParams.delete(key);
   }
   if (url.href !== location.href) history.pushState(null, '', url);
   syncLocation();
@@ -118,16 +120,21 @@ function restoreFilters() {
       if (control instanceof HTMLSelectElement && control.selectedIndex === -1) control.selectedIndex = 0;
     }
   }
+  syncCompetitorRace();
+  setCompetitorOptions(state.competitor);
+  if ($('competitor').value) $('competitor-filter').open = true;
   page = state.page;
 }
 
 function saveFilters() {
   if (year !== requestedYear) return;
+  syncCompetitorRace();
   const event = $('event');
+  const competitor = $('competitor').value;
   const url = writeViewState(urlFor(view, year), {
-    regions: selectedGroups, races: selectedRaceIds, page,
+    regions: selectedGroups, races: selectedRaceIds, page, competitor,
     ...Object.fromEntries(Object.entries(filterControls).map(([key, id]) => [key, $(id).value])),
-    event: event.selectedIndex > 0 ? event.value : '',
+    event: event.selectedIndex > 0 || competitor ? event.value : '',
   });
   if (url.href !== location.href) history.replaceState(null, '', url);
   updateNav();
@@ -347,11 +354,65 @@ function distanceLabel(course) {
   }).join(' / ');
 }
 
-function renderDepth() {
+function syncCompetitorRace() {
   const event = eventById.get(Number($('event').value));
+  if (event === competitorEvent) return;
+  competitorEvent = event;
+  competitorChoices = new Map(event ? eventCompetitors(season, event.id).map((entry) => [entry.key, entry]) : []);
+  const occurrences = new Map();
+  for (const { result } of competitorChoices.values()) occurrences.set(result.id, (occurrences.get(result.id) ?? 0) + 1);
+  for (const entry of competitorChoices.values()) {
+    const { program, result } = entry;
+    const extra = occurrences.get(result.id) > 1 ? [dateLabel(program.date), result.time || result.status] : [];
+    entry.label = [result.name, `${program.age} ${divisionLabel(program.division)}`, result.noc, ...extra].filter(Boolean).join(' · ');
+  }
+  $('competitor-search').value = '';
+  $('competitor-filter').hidden = !event || !competitorChoices.size;
+  setCompetitorOptions('');
+}
+
+function setCompetitorOptions(selected = $('competitor').value) {
+  const searchKey = (value) => fold(value).replace(/[–—]/g, '-');
+  const query = searchKey($('competitor-search').value);
+  const matches = [...competitorChoices.values()].filter(({ label }) => searchKey(label).includes(query));
+  const options = matches.map(({ key, label }) => [key, label]);
+  if (competitorChoices.has(selected) && !matches.some(({ key }) => key === selected)) {
+    options.unshift([selected, competitorChoices.get(selected).label]);
+  }
+  setOptions($('competitor'), [['', 'No competitor'], ...options], false);
+  $('competitor').value = competitorChoices.has(selected) ? selected : '';
+  $('competitor-count').textContent = query ? `${countLabel(matches.length, 'match', 'matches')} in this race` : '';
+}
+
+function renderDepth() {
+  syncCompetitorRace();
+  const event = competitorEvent;
   const categories = $('categories').value;
   const field = $('field').value;
-  const groups = event ? eventDepth(season, event.id, { categories, field }) : [];
+  const competitor = competitorChoices.get($('competitor').value);
+  const groups = event ? eventDepth(season, event.id, { categories, field, competitor }) : [];
+  $('competitor-filter').querySelector('summary').textContent = competitor ? `Compare: ${competitor.result.name}` : 'Compare a competitor';
+  const status = $('competitor-status');
+  status.hidden = !competitor;
+  if (competitor) {
+    const { result, program } = competitor;
+    const active = groups.find(({ overlay }) => overlay);
+    const timed = result.place !== null && timeInMillis(result.time) !== null;
+    const ownShown = !categories || categories === program.division;
+    let note;
+    if (!timed) note = 'No valid timed finish; not plotted.';
+    else if (!program.course || !program.courseDate) note = 'Course or race date not recorded; not plotted.';
+    else if (!active) note = 'No displayed categories share this course and date.';
+    else if (active.overlay.overall === null) note = 'No timed finishers in the comparison field; no otter marker.';
+    else {
+      const placement = depthPlaceLabel(active.overlay.overall, {
+        total: active.fieldSize, division: field ? divisionLabel(field) : '', hypothetical: active.overlay.hypothetical,
+      });
+      note = `Otter: ${placement}.${ownShown ? ' A double ring marks their own age group.' : ''}`;
+    }
+    const hint = !ownShown ? ' Show all divisions to see their own category.' : '';
+    status.textContent = `${result.name}${timed ? ` · ${result.time}` : ''} · ${program.age} ${divisionLabel(program.division)}. ${note}${hint}`;
+  }
   const container = $('depth-results');
   if (!groups.length) {
     const empty = event ? 'No categories match this selection for this event.'
@@ -373,8 +434,9 @@ function depthChart(group, event, field) {
   const total = group.fieldSize;
   const division = field ? divisionLabel(field) : '';
   const finisher = division ? `timed ${division} finisher` : 'timed finisher';
-  const hasHypothetical = total > 0 && group.categories.some(({ hypothetical, top }) =>
-    hypothetical && top.flat().some(({ overall }) => overall !== null));
+  const overlayPlace = group.overlay?.overall ?? null;
+  const hasHypothetical = total > 0 && ((overlayPlace !== null && group.overlay.hypothetical) ||
+    group.categories.some(({ hypothetical, top }) => hypothetical && top.flat().some(({ overall }) => overall !== null)));
   const maxPlace = total + Number(hasHypothetical);
   const lead = hasHypothetical ? 'Compared with' : 'Overall place out of';
   const fieldLabel = total ? `${lead} ${countLabel(total, finisher)}`
@@ -404,15 +466,22 @@ function depthChart(group, event, field) {
   }
   const list = element('ul', undefined, 'depth-rows');
   list.setAttribute('role', 'list');
-  for (const { program, finishes, top, hypothetical } of group.categories) {
+  for (const { program, finishes, top, competitorPlace, hypothetical } of group.categories) {
     const row = element('li', undefined, 'depth-grid depth-row');
     const category = element('div', undefined, 'category');
     const label = element('h3', `${program.age} ${divisionLabel(program.division)}`);
     const size = element('span', countLabel(finishes, 'finisher'), 'category-size');
     if (hypothetical && hasHypothetical) size.append(` · If added to ${division}`);
     category.append(label, size);
+    if (competitorPlace) {
+      const { actual, place, fieldSize, tied } = competitorPlace;
+      const placement = actual ? `Actual: ${place === null ? 'no recorded place' : ordinal(place)}`
+        : place === null ? 'If added: no timed finishers to compare'
+          : `If added: ${tied ? 'tied for ' : ''}${ordinal(place)} of ${number(fieldSize + 1)}`;
+      category.append(element('span', placement, `competitor-place${actual ? ' competitor-actual' : ''}`));
+    }
     row.append(category);
-    if (total) row.append(depthPlot(top, maxPlace));
+    if (total) row.append(depthPlot(top, maxPlace, overlayPlace, competitorPlace?.actual));
     row.append(depthDetails(top, program, event, { total, division, hypothetical }));
     list.append(row);
   }
@@ -421,22 +490,24 @@ function depthChart(group, event, field) {
   return section;
 }
 
-function depthPlot(top, maxPlace) {
+function depthPlot(top, maxPlace, overlayPlace, isActualCategory) {
   const timed = top.flat().flatMap(({ overall }) => overall === null ? [] : [overall]);
   const plot = element('div', undefined, 'depth-plot');
   if (!timed.length) {
     plot.append(element('p', 'No timed top-four finishes', 'depth-no-times'));
-    return plot;
+    if (overlayPlace === null) return plot;
   }
-  plot.setAttribute('aria-hidden', 'true');
   const percentage = (place) => maxPlace > 1 ? 100 * (place - 1) / (maxPlace - 1) : 0;
-  const first = percentage(Math.min(...timed));
-  const last = percentage(Math.max(...timed));
   const strip = element('div', undefined, 'depth-strip');
-  strip.style.setProperty('--first', `${first}%`);
-  strip.style.setProperty('--last', `${last}%`);
-  if (first !== last) strip.append(element('span', undefined, 'depth-spread'));
-  top.forEach((results, index) => {
+  strip.setAttribute('aria-hidden', 'true');
+  if (timed.length) {
+    const first = percentage(Math.min(...timed));
+    const last = percentage(Math.max(...timed));
+    strip.style.setProperty('--first', `${first}%`);
+    strip.style.setProperty('--last', `${last}%`);
+    if (first !== last) strip.append(element('span', undefined, 'depth-spread'));
+  }
+  (timed.length ? top : []).forEach((results, index) => {
     // Stack tied category places on separate lanes when their overall places differ.
     const ranks = [...new Set(results.map(({ overall }) => overall).filter((overall) => overall !== null))].sort((a, b) => a - b);
     for (const rank of ranks.length ? ranks : [null]) {
@@ -449,6 +520,15 @@ function depthPlot(top, maxPlace) {
       strip.append(lane);
     }
   });
+  if (overlayPlace !== null) {
+    const lane = element('div', undefined, 'depth-lane otter-lane');
+    const marker = element('img', undefined, `otter-marker${isActualCategory ? ' otter-actual' : ''}`);
+    marker.src = './otter.svg';
+    marker.alt = '';
+    marker.style.setProperty('--at', `${percentage(overlayPlace)}%`);
+    lane.append(marker);
+    strip.append(lane);
+  }
   plot.append(strip);
   return plot;
 }
@@ -603,7 +683,8 @@ for (const [id, step] of [['previous', -1], ['next', 1]]) {
     $('rank-summary').scrollIntoView({ block: 'start' });
   });
 }
-for (const id of ['event', 'categories', 'field']) {
+$('competitor-search').addEventListener('input', () => setCompetitorOptions());
+for (const id of ['event', 'categories', 'field', 'competitor']) {
   $(id).addEventListener('change', () => {
     renderDepth();
     saveFilters();

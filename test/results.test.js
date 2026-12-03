@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { combineSeasons, prepareSeason } from '../scripts/source.mjs';
-import { eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
+import { eventCompetitors, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
 
 const course = [{ segment: 'Swim', distance: 1000 }, { segment: 'Run', distance: 5000 }];
 const result = (id, place, time = '00:30:00', fields = {}) => ({
@@ -235,4 +235,47 @@ test('keeps displayed age groups independent from the reference field', () => {
   assert.equal(allAgainstFemale.fieldSize, 4);
   assert.deepEqual(allAgainstFemale.categories.map(({ hypothetical }) => hypothetical), [false, true]);
   assert.deepEqual(allAgainstFemale.categories[1].top.map((rows) => rows[0]?.overall), [2, 4, null, undefined]);
+});
+
+test('plots a competitor by time while distinguishing official and hypothetical category places', () => {
+  const season = seasonOf(
+    program(1, [result(1, 5, '00:25:00'), result(2, 1, '00:21:00')]),
+    program(2, [result(3, 1, '00:22:00'), result(4, 2, '00:25:00'), result(5, 3, '00:27:00'),
+      result(6, 'DNF', '00:20:00'), result(7, 4, '00:00:00')], { prog_name: '25-29 Open AG' }),
+    program(3, [result(8, 1, '00:10:00')], { prog_name: '30-34 Open AG' }),
+    program(4, [result(9, 1, '00:12:00')], { prog_name: '30-34 Female AG', prog_date: '2026-07-19' }),
+    program(5, [result(10, 1, '00:15:00')], { prog_name: '35-39 Open AG', prog_distances: [{ segment: 'Run', distance: 2500 }] }),
+    program(6, [result(11, 1, '00:08:00')], { event_id: 200 }),
+    program(7, [result(12, 1, '00:00:00')], { prog_name: '35-39 Female AG' }),
+  );
+  const competitors = eventCompetitors(season, 100);
+  assert.equal(competitors.length, 11);
+  const competitor = competitors.find(({ key }) => key === '1-1');
+  const groups = eventDepth(season, 100, { competitor, field: 'open' });
+  const [active] = groups.filter(({ overlay }) => overlay);
+  assert.equal(groups.filter(({ overlay }) => overlay).length, 1);
+  assert.deepEqual(active.overlay, { overall: 3, hypothetical: true });
+  assert.deepEqual(active.categories.map(({ competitorPlace }) => competitorPlace), [
+    { actual: true, place: 5 },
+    { actual: false, place: null, fieldSize: 0, tied: false },
+    { actual: false, place: 2, fieldSize: 3, tied: true },
+    { actual: false, place: 2, fieldSize: 1, tied: false },
+  ]);
+  assert.equal(eventDepth(season, 100, { competitor: eventCompetitors(season, 200)[0] }).some(({ overlay }) => overlay), false);
+});
+
+test('retains the recorded category result without projecting invalid times or unverified courses', () => {
+  const season = seasonOf(
+    program(1, [result(1, 3, '00:28:00')], { prog_distances: [] }),
+    program(2, [result(2, 4, '00:00:00')]),
+    program(3, [result(3, 'DNF', '00:21:00')], { prog_name: '25-29 Open AG' }),
+    program(4, [result(4, 1, '00:30:00')], { prog_name: '30-34 Open AG' }),
+  );
+  for (const [index, competitor] of eventCompetitors(season, 100).slice(0, 3).entries()) {
+    const active = eventDepth(season, 100, { competitor }).find(({ overlay }) => overlay);
+    assert.equal(active.overlay.overall, null);
+    assert.deepEqual(active.categories.map(({ competitorPlace }) => competitorPlace).filter(Boolean), [
+      { actual: true, place: [3, 4, null][index] },
+    ]);
+  }
 });

@@ -126,6 +126,15 @@
           <option value="open">Open</option>
         </select></label>
       </div>
+      <details id="competitor-filter" class="competitor-filter" hidden>
+        <summary>Compare a competitor</summary>
+        <div class="filters competitor-fields">
+          <label>Find a competitor<input id="competitor-search" type="search" placeholder="Name, nation or age group" autocomplete="off"></label>
+          <label>Competitor<select id="competitor"><option value="">No competitor</option></select></label>
+        </div>
+        <p id="competitor-count" class="competitor-count" role="status"></p>
+      </details>
+      <p id="competitor-status" class="competitor-status" role="status" hidden></p>
       <div id="depth-results"></div>
       <details class="method">
         <summary>How overall places are calculated</summary>

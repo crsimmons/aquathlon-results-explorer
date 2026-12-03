@@ -163,6 +163,14 @@ tbody tr:last-child > :last-child { border-bottom-right-radius: .6rem; }
 .pager { margin-top: 1rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .pager span { font-size: .875rem; color: var(--muted); text-align: center; }
 
+.competitor-filter { margin-top: .75rem; }
+.competitor-filter summary { width: fit-content; padding-block: .4rem; color: var(--accent); font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
+.competitor-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
+.competitor-count, .competitor-status { margin-top: .35rem; color: var(--muted); font-size: .875rem; }
+.competitor-count:empty { display: none; }
+.competitor-status { max-width: 80ch; overflow-wrap: anywhere; }
+.competitor-place { display: block; margin-top: .25rem; font-size: .875rem; font-weight: 600; }
+.competitor-actual { padding-inline-start: .4rem; border-inline-start: 3px double var(--accent); color: var(--accent); }
 #depth-results { margin-top: 1.15rem; }
 .depth-group + .depth-group { margin-top: 1.5rem; }
 .depth-info { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .85rem; margin-bottom: .55rem; }
@@ -187,6 +195,9 @@ tbody tr:last-child > :last-child { border-bottom-right-radius: .6rem; }
 .depth-strip { position: relative; border-inline-end: 1px solid var(--rule); background: repeating-linear-gradient(to right, var(--rule) 0 1px, transparent 1px 25%); }
 .depth-spread { position: absolute; inset: 0 calc(100% - var(--last)) 0 var(--first); background: var(--plot-band); border-inline: 1px solid var(--plot-edge); }
 .depth-lane { position: relative; height: 1.3rem; }
+.otter-lane { height: 2rem; }
+.otter-marker { position: absolute; inset: 50% auto auto var(--at); transform: translate(-50%, -50%); width: 1.65rem; height: 1.65rem; border: 1px solid var(--control-line); border-radius: 50%; background: var(--paper); }
+.otter-actual { outline: 3px double var(--accent); outline-offset: 0; }
 .depth-marker, .depth-badge { display: grid; place-items: center; min-width: 1.15rem; height: 1.15rem; border-radius: .2rem; font-size: .8125rem; font-weight: 750; line-height: 1; }
 .depth-marker { position: absolute; inset: 50% auto auto var(--at); transform: translate(-50%, -50%); border: 1px solid currentColor; }
 .depth-places { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
@@ -230,6 +241,7 @@ tbody tr:last-child > :last-child { border-bottom-right-radius: .6rem; }
   .depth-category-label, .depth-column-label { display: none; }
   .category { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .55rem; }
   .category-size { margin-top: 0; }
+  .competitor-place { flex-basis: 100%; }
 }
 
 @media (max-width: 31rem) {
@@ -243,6 +255,7 @@ tbody tr:last-child > :last-child { border-bottom-right-radius: .6rem; }
   .season select { padding-inline: .38rem 1.25rem; background-position: right .24rem center; }
   .filters { gap: .55rem; padding: .6rem; }
   .filters select { background-position: right .35rem center; padding-inline-end: 1.5rem; }
+  .competitor-fields { grid-template-columns: minmax(0, 1fr); }
   .rank-col { width: 2.75rem; }
   .long-rank { font-size: .8125rem; }
   .long-rank .rank-tie { display: block; line-height: 1; }
@@ -266,5 +279,6 @@ tbody tr:last-child > :last-child { border-bottom-right-radius: .6rem; }
   select { appearance: auto; }
   .depth-strip { border: 1px solid CanvasText; }
   .depth-spread { border-color: CanvasText; }
-  .depth-marker, .depth-badge { border: 1px solid CanvasText; }
+  .depth-marker, .depth-badge, .otter-marker { border: 1px solid CanvasText; }
+  .otter-actual { outline-color: CanvasText; }
 }

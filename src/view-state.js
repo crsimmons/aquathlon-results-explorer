@@ -1,5 +1,5 @@
 const validNumber = (value) => /^\d+$/.test(value ?? '') && Number.isSafeInteger(Number(value)) && Number(value) > 0;
-const fields = ['nation', 'category', 'age', 'q', 'event', 'shown', 'against'];
+const fields = ['nation', 'category', 'age', 'q', 'event', 'shown', 'against', 'competitor'];
 
 export function readViewState(params) {
   const list = (name) => params.has(name) ? params.get(name).split(',').filter(Boolean) : null;

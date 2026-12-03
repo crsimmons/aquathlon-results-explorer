@@ -47,7 +47,7 @@ export function seasonAthletes(season, raceIds = null) {
   });
 }
 
-const fold = (value) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+export const fold = (value) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 export function rankAthletes(athletes, { noc = '', sex = '', age = '', query = '' } = {}) {
   const field = athletes.filter((athlete) =>
@@ -81,8 +81,18 @@ export function rankAthletes(athletes, { noc = '', sex = '', age = '', query = '
   return { matches, fieldSize: field.length };
 }
 
-function placeAgainst(time, fieldTimes) {
-  const ms = timeInMillis(time);
+export function eventCompetitors(season, eventId) {
+  return season.programs.filter((program) => program.event === eventId).flatMap((program) =>
+    program.results.map((result) => ({ key: `${program.id}-${result.id}`, result, program }))
+  ).sort((a, b) => compareLabels(a.result.name, b.result.name) || compareLabels(a.program.age, b.program.age));
+}
+
+function timedFinishes(results) {
+  return results.filter((result) => result.place !== null).map((result) => timeInMillis(result.time))
+    .filter((ms) => ms !== null).sort((a, b) => a - b);
+}
+
+function placeAgainst(ms, fieldTimes) {
   if (ms === null || !fieldTimes.length) return null;
   // Find the first time at least as slow as this one. Equal times share a place.
   let lo = 0;
@@ -95,7 +105,7 @@ function placeAgainst(time, fieldTimes) {
   return lo + 1;
 }
 
-export function eventDepth(season, eventId, { categories = '', field = '' } = {}) {
+export function eventDepth(season, eventId, { categories = '', field = '', competitor = null } = {}) {
   const groups = new Map();
   for (const program of season.programs) {
     if (program.event !== eventId) continue;
@@ -111,23 +121,40 @@ export function eventDepth(season, eventId, { categories = '', field = '' } = {}
     const placed = group.programs
       .filter((program) => !field || program.division === field)
       .flatMap((program) => program.results.filter((result) => result.place !== null));
-    const timed = group.course ? placed.map((result) => timeInMillis(result.time))
-      .filter((ms) => ms !== null).sort((a, b) => a - b) : [];
+    const timed = group.course ? timedFinishes(placed) : [];
+    const selected = competitor && group.programs.some(({ id }) => id === competitor.program.id) ? competitor : null;
+    const selectedTime = group.course && selected && selected.result.place !== null ? timeInMillis(selected.result.time) : null;
+    const overlay = selected ? {
+      overall: placeAgainst(selectedTime, timed),
+      hypothetical: !!field && selected.program.division !== field,
+    } : null;
     return [{
       course: group.course,
       date: group.date,
       fieldSize: timed.length,
       placed: placed.length,
+      overlay,
       categories: shown
         .sort((a, b) => compareLabels(a.division, b.division) || compareLabels(a.age, b.age))
-        .map((program) => ({
-          program,
-          hypothetical: !!field && program.division !== field,
-          finishes: program.results.filter((result) => result.place !== null).length,
-          top: [1, 2, 3, 4].map((place) => program.results
-            .filter((result) => result.place === place)
-            .map((result) => ({ ...result, overall: placeAgainst(result.time, timed) }))),
-        })),
+        .map((program) => {
+          let competitorPlace = null;
+          if (selected?.program.id === program.id) {
+            competitorPlace = { actual: true, place: selected.result.place };
+          } else if (selectedTime !== null) {
+            const categoryTimes = timedFinishes(program.results);
+            const place = placeAgainst(selectedTime, categoryTimes);
+            competitorPlace = { actual: false, place, fieldSize: categoryTimes.length, tied: place !== null && categoryTimes[place - 1] === selectedTime };
+          }
+          return {
+            program,
+            competitorPlace,
+            hypothetical: !!field && program.division !== field,
+            finishes: program.results.filter((result) => result.place !== null).length,
+            top: [1, 2, 3, 4].map((place) => program.results
+              .filter((result) => result.place === place)
+              .map((result) => ({ ...result, overall: placeAgainst(timeInMillis(result.time), timed) }))),
+          };
+        }),
     }];
   });
 }

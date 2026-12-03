@@ -9,7 +9,7 @@ test('view filters round-trip without changing the year, view or unrelated param
   const state = {
     regions: ['europe', 'worlds'], races: [195121, 195400], nation: 'GBR',
     category: 'female', age: '20–24', q: 'Ana & Émile', page: 2,
-    event: '195400', shown: 'female', against: 'open',
+    event: '195400', shown: 'female', against: 'open', competitor: '23456-789',
   };
   assert.equal(writeViewState(target, state), target);
   assert.deepEqual(readViewState(target.searchParams), state);
