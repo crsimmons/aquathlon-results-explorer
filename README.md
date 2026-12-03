@@ -33,6 +33,8 @@ The build detects all matching years automatically. The selector defaults to the
 
 Run `python3 -m unittest discover -s test -p 'test_*.py'` to test the importer without an API key.
 
+To list event names worldwide across all years, run `./bin/list_world_triathlon_aquathlon_events.sh` with the same API key. It uses `curl` and `jq` and does not write any result files.
+
 ## Deploy to Cloudflare Pages
 
 In Cloudflare, go to **Workers & Pages** and [import this GitHub repository as a Pages project](https://developers.cloudflare.com/pages/get-started/git-integration/). Use these settings:
