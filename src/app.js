@@ -1,4 +1,5 @@
 import { compareLabels, divisionLabel, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
+import { readViewState, writeViewState } from './view-state.js';
 
 const $ = (id) => document.getElementById(id);
 const nav = [...document.querySelectorAll('[data-view]')];
@@ -19,6 +20,7 @@ const groupLabels = {
 const eventOptionLabel = (event) => year === allYears && event.year ? `${event.year} — ${event.shortTitle}` : event.shortTitle;
 let years;
 let year;
+let requestedYear;
 let season;
 let athletes;
 let rankingAthletes;
@@ -61,32 +63,75 @@ function urlFor(targetView, targetYear) {
   return url;
 }
 
+function updateNav() {
+  for (const link of nav) {
+    link.href = urlFor(link.dataset.view, requestedYear ?? new URL(location.href).searchParams.get('year'));
+    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+
 function navigate(targetView, targetYear) {
   const url = urlFor(targetView, targetYear);
+  if (targetYear !== requestedYear) {
+    for (const key of ['regions', 'races', 'event', 'page']) url.searchParams.delete(key);
+  }
   if (url.href !== location.href) history.pushState(null, '', url);
   syncLocation();
 }
 
-function syncLocation() {
+function syncLocation(restore = false) {
   const params = new URL(location.href).searchParams;
   view = params.get('view') === 'depth' ? 'depth' : 'rankings';
-  const requestedYear = params.get('year');
-  const available = requestedYear === allYears || years?.includes(requestedYear);
-  const targetYear = years && (available ? requestedYear : years[0]);
-  for (const link of nav) {
-    link.href = urlFor(link.dataset.view, targetYear ?? requestedYear);
-    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-  }
-  if (targetYear && targetYear !== year) {
-    selectedGroups = null;
-    selectedRaceIds = null;
-    page = 1;
-    loadYear(targetYear);
-  } else render();
+  const yearParam = params.get('year');
+  const available = yearParam === allYears || years?.includes(yearParam);
+  const targetYear = years && (available ? yearParam : years[0]);
+  const changedYear = targetYear !== requestedYear;
+  requestedYear = targetYear;
+  updateNav();
+  if (targetYear) $('year').value = targetYear;
+  if (targetYear && targetYear === year && season) {
+    if (changedYear) {
+      loadVersion++;
+      setNotice('');
+    }
+    if (restore || changedYear) restoreFilters();
+  } else if (targetYear && changedYear) loadYear(targetYear);
+  render();
 }
 
+const filterControls = { nation: 'nation', category: 'sex', age: 'age', q: 'search', event: 'event', shown: 'categories', against: 'field' };
 const periodLabel = (value) => value === allYears ? 'All years' : value;
+
+function restoreFilters() {
+  const state = readViewState(new URL(location.href).searchParams);
+  selectedGroups = state.regions === null ? null : new Set(state.regions);
+  selectedRaceIds = state.races === null ? null : new Set(state.races.filter((id) => eventById.has(id)));
+  if (selectedRaceIds?.size === season.events.length) selectedRaceIds = null;
+  setGroupOptions();
+  applyGroupScope();
+  for (const [key, id] of Object.entries(filterControls)) {
+    const control = $(id);
+    if (id === 'event' && ![...control.options].some(({ value }) => value === state.event)) control.selectedIndex = 0;
+    else {
+      control.value = state[key];
+      if (control instanceof HTMLSelectElement && control.selectedIndex === -1) control.selectedIndex = 0;
+    }
+  }
+  page = state.page;
+}
+
+function saveFilters() {
+  if (year !== requestedYear) return;
+  const event = $('event');
+  const url = writeViewState(urlFor(view, year), {
+    regions: selectedGroups, races: selectedRaceIds, page,
+    ...Object.fromEntries(Object.entries(filterControls).map(([key, id]) => [key, $(id).value])),
+    event: event.selectedIndex > 0 ? event.value : '',
+  });
+  if (url.href !== location.href) history.replaceState(null, '', url);
+  updateNav();
+}
 
 function setNotice(message, retry = false) {
   $('notice').hidden = !message;
@@ -119,12 +164,9 @@ async function start() {
 
 async function loadYear(targetYear) {
   const version = ++loadVersion;
-  year = targetYear;
-  $('year').value = year;
-  season = null;
-  render();
-  const period = targetYear === allYears ? 'all years' : targetYear;
-  setNotice(`Loading results for ${period}…`);
+  const period = periodLabel(targetYear);
+  const previous = season ? ` Still showing: ${periodLabel(year)}.` : '';
+  setNotice(`Loading results for ${period}…${previous}`);
   try {
     // Version the season URL so cached exports without region data aren't reused.
     const data = await getJSON(`./data/${targetYear}.json?schema=2`);
@@ -137,23 +179,23 @@ async function loadYear(targetYear) {
     }
     const sexes = [...new Set(people.map((athlete) => athlete.sex ?? 'unknown'))];
     const ages = [...new Set(people.map((athlete) => athlete.age))].sort(compareLabels);
-    setOptions($('nation'), [['', 'All nations'], ...[...nations].sort((a, b) => compareLabels(a[1], b[1]))]);
-    setOptions($('sex'), [['', 'All categories'], ...sexes.sort().map((sex) => [sex, sexLabel(sex)])]);
-    setOptions($('age'), [['', 'All ages'], ...ages.map((value) => [value, value])]);
+    setOptions($('nation'), [['', 'All nations'], ...[...nations].sort((a, b) => compareLabels(a[1], b[1]))], false);
+    setOptions($('sex'), [['', 'All categories'], ...sexes.sort().map((sex) => [sex, sexLabel(sex)])], false);
+    setOptions($('age'), [['', 'All ages'], ...ages.map((value) => [value, value])], false);
     eventById = new Map(data.events.map((event) => [event.id, event]));
     athletes = people;
     season = data;
-    setGroupOptions();
-    applyGroupScope();
+    year = targetYear;
+    restoreFilters();
+    const noticeFocused = $('notice').contains(document.activeElement);
     setNotice('');
+    if (noticeFocused) $('year').focus({ preventScroll: true });
     renderCoverage();
     render();
   } catch (error) {
     if (version !== loadVersion) return;
     console.error(error);
-    season = null;
-    render();
-    setNotice(`Could not load results for ${period}. Try again or select another year.`, true);
+    setNotice(`Could not load results for ${period}.${previous} Try again or select another year.`, true);
   }
 }
 
@@ -496,19 +538,21 @@ for (const link of nav) {
   link.addEventListener('click', (event) => {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    navigate(link.dataset.view, year);
+    navigate(link.dataset.view, requestedYear);
   });
 }
-window.addEventListener('popstate', syncLocation);
+window.addEventListener('popstate', () => syncLocation(true));
 $('year').addEventListener('change', () => navigate(view, $('year').value));
 $('retry').addEventListener('click', () => {
-  $('main').focus();
-  if (years) loadYear(year);
+  $('notice-message').tabIndex = -1;
+  $('notice-message').focus({ preventScroll: true });
+  if (years) loadYear(requestedYear);
   else start();
 });
 function renderFirstPage() {
   page = 1;
   render();
+  saveFilters();
 }
 for (const id of ['nation', 'sex', 'age', 'search']) {
   $(id).addEventListener(id === 'search' ? 'input' : 'change', renderFirstPage);
@@ -554,11 +598,17 @@ for (const [id, step] of [['previous', -1], ['next', 1]]) {
     if ($(id).getAttribute('aria-disabled') === 'true') return;
     page += step;
     renderRanks();
+    saveFilters();
     $('rank-summary').focus({ preventScroll: true });
     $('rank-summary').scrollIntoView({ block: 'start' });
   });
 }
-for (const id of ['event', 'categories', 'field']) $(id).addEventListener('change', renderDepth);
+for (const id of ['event', 'categories', 'field']) {
+  $(id).addEventListener('change', () => {
+    renderDepth();
+    saveFilters();
+  });
+}
 $('rank-summary').tabIndex = -1;
 syncLocation();
 start();

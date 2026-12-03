@@ -129,6 +129,7 @@ input::placeholder { opacity: 1; color: var(--muted); }
 #rank-baseline { color: var(--muted); font-size: .875rem; }
 .text-button { background: none; color: var(--accent); border: 0; padding-inline: .35rem; }
 .empty, .notice { padding: 1rem; background: var(--paper); border: 1px solid var(--line); border-radius: .6rem; }
+.notice { margin-bottom: .85rem; }
 .notice button { margin-top: .8rem; }
 
 .table-frame { background: var(--paper); border: 1px solid var(--line); border-radius: .65rem; }
