@@ -307,7 +307,7 @@ function renderRanks() {
   $('rank-baseline').textContent = `${periodLabel(year)} total: ${countLabel(athletes.length, 'ranked athlete')} across ${countLabel(eventCount, 'race')}`;
   $('clear').hidden = !filtered && scopeRaceCount === groupEvents.length;
   $('rank-empty').hidden = matches.length > 0;
-  $('rank-empty').textContent = rankingAthletes.length ? 'No ranked athletes match these filters.'
+  $('rank-empty').textContent = rankingAthletes.length ? 'No ranked athletes match. Adjust or clear the ranking filters.'
     : eventCount && !groupEvents.length ? 'No races in the selected regions. Choose another region or show all.'
       : groupEvents.length && !scopeRaceCount ? 'No races selected. Check a race or show all races.'
         : restricted ? 'No published age-group placings in the included races.' : 'No published age-group placings for the selected period.';
@@ -597,6 +597,7 @@ function showDetail(title, meta, items, tieBreak = null) {
   $('detail-rank-reason').textContent = tieBreak ? tieBreakLabel(tieBreak) : '';
   $('detail-results').replaceChildren(...items);
   $('detail').showModal();
+  $('detail-results').parentElement.scrollTop = 0;
 }
 
 function showAthlete(athlete) {

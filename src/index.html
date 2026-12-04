@@ -50,6 +50,7 @@
           <summary id="group-summary">Race regions: all</summary>
           <fieldset aria-describedby="group-hint">
             <legend class="sr-only">Race regions to include</legend>
+            <p id="group-hint">Worlds are listed separately from their host region.</p>
             <div id="group-options" class="checkbox-options group-options"></div>
             <button id="all-groups" class="text-button" type="button" hidden>Show all regions</button>
           </fieldset>
@@ -64,7 +65,6 @@
           </fieldset>
         </details>
       </div>
-      <p id="group-hint">Worlds are listed separately from their host region.</p>
     </div>
     <section id="rankings" aria-labelledby="rank-heading" hidden>
       <h1 id="rank-heading">Athlete rankings</h1>
@@ -169,8 +169,10 @@
       </div>
       <form method="dialog"><button autofocus>Close</button></form>
     </div>
-    <p id="detail-rank-reason" class="rank-reason" hidden></p>
-    <ul id="detail-results" class="race-list"></ul>
+    <div class="dialog-results">
+      <p id="detail-rank-reason" class="rank-reason" hidden></p>
+      <ul id="detail-results" class="race-list"></ul>
+    </div>
   </dialog>
   <noscript><p class="wrap">Enable JavaScript to explore the results.</p></noscript>
 </body>
