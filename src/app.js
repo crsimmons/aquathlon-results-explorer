@@ -75,8 +75,11 @@ function urlFor(targetView, targetYear) {
 function updateNav() {
   for (const link of nav) {
     link.href = urlFor(link.dataset.view, requestedYear ?? new URL(location.href).searchParams.get('year'));
-    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+    if (link.dataset.view === view) {
+      link.setAttribute('aria-current', 'page');
+      const heading = $('view-heading');
+      if (heading.textContent !== link.textContent) heading.textContent = link.textContent;
+    } else link.removeAttribute('aria-current');
   }
 }
 
@@ -215,6 +218,9 @@ async function loadYear(targetYear) {
 }
 
 function render() {
+  $('view-intro').hidden = !season;
+  $('rank-intro').hidden = view !== 'rankings';
+  $('depth-intro').hidden = view !== 'depth';
   $('race-scope').hidden = !season;
   $('race-filter').hidden = view !== 'rankings';
   $('rankings').hidden = !season || view !== 'rankings';
