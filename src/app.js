@@ -35,12 +35,13 @@ let competitorChoices;
 let competitorLoad = 'idle';
 let competitorKey = '';
 let matchCourse = false;
+let includeUnrecorded = false;
 let view = 'rankings';
 let page = 1;
 let loadVersion = 0;
 const competitorPicker = createCompetitorPicker($('competitor-picker'), (choice) => {
   competitorKey = choice?.key ?? '';
-  if (!choice?.program.course) matchCourse = false;
+  if (!choice?.program.course) matchCourse = includeUnrecorded = false;
   setDepthEvents();
   renderDepth();
   saveFilters();
@@ -127,6 +128,7 @@ function restoreFilters() {
   competitorKey = state.competitor;
   const competitor = competitorChoices?.get(competitorKey);
   matchCourse = Boolean(state.matchCourse && competitorKey && (!competitorChoices || competitor?.program.course));
+  includeUnrecorded = matchCourse && state.includeUnrecorded;
   setGroupOptions();
   applyGroupScope();
   for (const [key, id] of Object.entries(filterControls)) {
@@ -146,7 +148,7 @@ function saveFilters() {
   if (year !== requestedYear) return;
   const event = $('event');
   const url = writeViewState(urlFor(view, year), {
-    regions: selectedGroups, races: selectedRaceIds, page, competitor: competitorKey, matchCourse,
+    regions: selectedGroups, races: selectedRaceIds, page, competitor: competitorKey, matchCourse, includeUnrecorded,
     ...Object.fromEntries(Object.entries(filterControls).map(([key, id]) => [key, $(id).value])),
     event: event.selectedIndex > 0 || competitorKey ? event.value : '',
   });
@@ -284,8 +286,11 @@ function matchedFormat() {
 
 function setDepthEvents() {
   const format = matchedFormat();
-  const events = eventsWithCourse(groupEvents, season.programs, format);
-  const choices = events.map((event) => [String(event.id), eventOptionLabel(event)]);
+  const events = eventsWithCourse(groupEvents, season.programs, format, includeUnrecorded);
+  const verified = format && includeUnrecorded
+    ? new Set(eventsWithCourse(groupEvents, season.programs, format).map(({ id }) => id)) : null;
+  const choices = events.map((event) => [String(event.id),
+    eventOptionLabel(event) + (verified && !verified.has(event.id) ? ' · Distances not recorded' : '')]);
   setOptions($('event'), choices.length ? choices : [['', format ? 'No matching races' : 'No events']]);
   $('event').disabled = !choices.length;
 }
@@ -416,7 +421,7 @@ async function loadCompetitors() {
     }));
     competitorLoad = 'ready';
     const competitor = competitorChoices.get(competitorKey);
-    if (!competitor?.program.course) matchCourse = false;
+    if (!competitor?.program.course) matchCourse = includeUnrecorded = false;
     competitorPicker.setChoices(competitorChoices, competitor);
     $('competitor').disabled = $('competitor-toggle').disabled = false;
     if (notice === document.activeElement) $('competitor').focus({ preventScroll: true });
@@ -444,7 +449,7 @@ function renderDepth() {
   const competitor = competitorChoices?.get(competitorKey);
   const format = matchedFormat();
   const crossRace = Boolean(event && competitor && competitor.program.event !== event.id);
-  const groups = event ? eventDepth(season, event.id, { categories, field, competitor, format }) : [];
+  const groups = event ? eventDepth(season, event.id, { categories, field, competitor, format, includeUnrecorded }) : [];
   const summary = competitor ? `Compare: ${competitor.result.name}` : 'Compare a competitor';
   if (picker.querySelector('summary').textContent !== summary) picker.querySelector('summary').textContent = summary;
   const status = $('competitor-status');
@@ -454,20 +459,23 @@ function renderDepth() {
   status.hidden = !message;
   $('course-filter').hidden = !competitor?.program.course;
   $('match-course').checked = Boolean(format);
+  $('include-unrecorded-filter').hidden = !format;
+  $('include-unrecorded').checked = Boolean(format && includeUnrecorded);
   const matches = $('event').disabled ? 0 : $('event').options.length;
   const matchCount = format ? `${number(matches)} of ${countLabel(groupEvents.length, 'race')} in scope` : '';
   if ($('course-filter-count').textContent !== matchCount) $('course-filter-count').textContent = matchCount;
   const container = $('depth-results');
   if (!groups.length) {
     const empty = event ? 'No categories match this selection for this event.'
-      : format && groupEvents.length ? 'No races in scope match the selected result’s format and distances. Change the year or regions, or turn off the filter.'
+      : format && groupEvents.length ? (includeUnrecorded
+        ? 'No races in scope have matching or unrecorded distances. Change the year or regions, or turn off the format filter.'
+        : 'No races in scope match the selected format and distances. Include races without recorded distances, change the year or regions, or turn off the format filter.')
         : season.events.length ? 'No races in the selected regions. Choose another region or show all.'
           : 'No age-group events for the selected period.';
     container.replaceChildren(element('p', empty, 'empty'));
     return;
   }
-  const matchingCourse = format ? competitor.program.course : null;
-  container.replaceChildren(...groups.map((group) => depthChart(group, event, field, matchingCourse)));
+  container.replaceChildren(...groups.map((group) => depthChart(group, event, field, Boolean(format))));
 }
 
 function competitorMessage({ result, program, raceLabel, courseLabel }, event, groups, categories, crossRace) {
@@ -490,13 +498,13 @@ function competitorMessage({ result, program, raceLabel, courseLabel }, event, g
   return note ? `${source}. ${note}${hint}` : `${source}.`;
 }
 
-function depthChart(group, event, field, matchingCourse) {
+function depthChart(group, event, field, formatFiltered) {
   const section = element('section', undefined, 'depth-group');
   const info = element('div', undefined, 'depth-info');
-  const course = group.course ?? matchingCourse;
-  const heading = course ? distanceLabel(course) : 'Unverified course';
-  info.append(element('h2', heading), element('p', group.date ? dateLabel(group.date)
-    : course ? 'Race date not recorded' : 'Course or race date not recorded'));
+  const heading = group.course ? distanceLabel(group.course) : 'Unverified course';
+  const metadata = group.course ? (group.date ? dateLabel(group.date) : 'Race date not recorded')
+    : formatFiltered ? 'Course distances not recorded' : 'Course or race date not recorded';
+  info.append(element('h2', heading), element('p', metadata));
   section.append(info);
 
   const total = group.fieldSize;
@@ -510,8 +518,8 @@ function depthChart(group, event, field, matchingCourse) {
   const fieldLabel = total ? `${lead} ${countLabel(total, finisher)}`
     : group.course ? `No ${finisher}s on this course` : 'Overall places unavailable';
   section.append(element('p', fieldLabel, 'field-count'));
-  if (total && !group.course) {
-    section.append(element('p', matchingCourse ? 'This field may include results from different dates.'
+  if (total && !group.date) {
+    section.append(element('p', group.course ? 'This field may include results from different dates.'
       : 'This field may include results from different courses or dates.', 'depth-note'));
   }
   if ((total || group.course) && group.placed > total) {
@@ -763,12 +771,15 @@ for (const id of ['event', 'categories', 'field']) {
     saveFilters();
   });
 }
-$('match-course').addEventListener('change', ({ target }) => {
-  matchCourse = target.checked;
-  setDepthEvents();
-  renderDepth();
-  saveFilters();
-});
+for (const id of ['match-course', 'include-unrecorded']) {
+  $(id).addEventListener('change', () => {
+    matchCourse = $('match-course').checked;
+    includeUnrecorded = matchCourse && $('include-unrecorded').checked;
+    setDepthEvents();
+    renderDepth();
+    saveFilters();
+  });
+}
 $('competitor-filter').addEventListener('toggle', () => {
   if ($('competitor-filter').open && competitorLoad === 'idle') loadCompetitors();
 });

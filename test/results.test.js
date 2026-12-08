@@ -328,6 +328,15 @@ test('filters events and comparison fields by ordered leg distances, ignoring la
   assert.equal(matched[0].categories[0].program.id, 2);
   assert.equal(matched[0].fieldSize, 1);
   assert.deepEqual(matched[0].overlay, { overall: 1, hypothetical: true });
+
+  assert.deepEqual(eventsWithCourse(season.events, season.programs, format, true).map(({ id }) => id), [100, 200, 400]);
+  const includingUnrecorded = eventDepth(season, 200, { competitor, format, includeUnrecorded: true });
+  assert.deepEqual(includingUnrecorded.map((group) => group.categories[0].program.id), [2, 4]);
+  const [unrecordedOnly] = eventDepth(season, 400, { competitor, format, includeUnrecorded: true });
+  assert.equal(unrecordedOnly.course, null);
+  assert.equal(unrecordedOnly.fieldSize, 1);
+  assert.deepEqual(unrecordedOnly.overlay, { overall: 1, hypothetical: true });
+  assert.deepEqual(eventDepth(season, 300, { competitor, format, includeUnrecorded: true }), []);
 });
 
 test('keeps distinct results with reused athlete IDs but does not count identical rows twice', () => {

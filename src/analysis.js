@@ -131,17 +131,24 @@ export function courseFormat(course) {
   return JSON.stringify(course.map(({ segment, distance }) => [segment.replace(/\s+\d+$/, ''), distance]));
 }
 
-export function eventsWithCourse(events, programs, format) {
+function courseInScope(course, format, includeUnrecorded) {
+  if (!format) return true;
+  const key = courseFormat(course);
+  return key ? key === format : includeUnrecorded;
+}
+
+export function eventsWithCourse(events, programs, format, includeUnrecorded = false) {
   if (!format) return events;
-  const ids = new Set(programs.filter(({ course }) => courseFormat(course) === format).map(({ event }) => event));
+  const ids = new Set(programs.filter(({ course }) => courseInScope(course, format, includeUnrecorded)).map(({ event }) => event));
   return events.filter(({ id }) => ids.has(id));
 }
 
-export function eventDepth(season, eventId, { categories = '', field = '', competitor = null, format = '' } = {}) {
+export function eventDepth(season, eventId, { categories = '', field = '', competitor = null, format = '', includeUnrecorded = false } = {}) {
   const groups = new Map();
   for (const program of season.programs) {
-    if (program.event !== eventId || (format && courseFormat(program.course) !== format)) continue;
-    const course = program.course && program.courseDate ? program.course : null;
+    if (program.event !== eventId || !courseInScope(program.course, format, includeUnrecorded)) continue;
+    // With a format filter, show a known format even when its date is missing. Do not group it with unknown distances.
+    const course = program.course && (program.courseDate || format) ? program.course : null;
     const key = course ? JSON.stringify([program.courseDate, course]) : 'unknown';
     if (!groups.has(key)) groups.set(key, { course, date: course ? program.courseDate : null, programs: [] });
     groups.get(key).programs.push(program);
@@ -160,7 +167,7 @@ export function eventDepth(season, eventId, { categories = '', field = '', compe
     const compareCompetitor = crossRace || Boolean(actualProgram);
     const selectedTime = compareCompetitor ? competitorTime : null;
     // A selected time can be compared against unverified results in a separate raw-time field.
-    const timed = group.course || selectedTime !== null ? timedFinishes(placed) : [];
+    const timed = (group.course && group.date) || selectedTime !== null ? timedFinishes(placed) : [];
     const overlay = compareCompetitor ? {
       overall: placeAgainst(selectedTime, timed),
       hypothetical: crossRace || (!!field && competitor.program.division !== field),
