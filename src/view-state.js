@@ -9,6 +9,7 @@ export function readViewState(params) {
     regions: list('regions'),
     races: races?.filter(validNumber).map(Number) ?? null,
     page: validNumber(page) ? Number(page) : 1,
+    matchCourse: params.get('matchCourse') === '1',
     ...Object.fromEntries(fields.map((key) => [key, params.get(key) ?? ''])),
   };
 }
@@ -24,6 +25,8 @@ export function writeViewState(url, state) {
     if (state[key]) params.set(key, state[key]);
     else params.delete(key);
   }
+  if (state.matchCourse) params.set('matchCourse', '1');
+  else params.delete('matchCourse');
   if (state.page > 1) params.set('page', state.page);
   else params.delete('page');
   return url;

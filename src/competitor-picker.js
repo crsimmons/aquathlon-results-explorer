@@ -1,15 +1,21 @@
 import { fold } from './analysis.js';
 
+const maxOptions = 50;
+const number = new Intl.NumberFormat('en');
+
 export function matchingCompetitors(choices, text) {
   const query = fold(text);
   if (!query) return [...choices];
+  const terms = query.split(/\s+/);
   const prefix = [];
   const other = [];
   for (const choice of choices) {
-    const name = fold(choice.result.name);
+    const { result, event, program } = choice;
+    const name = fold(result.name);
     if (name.startsWith(query)) prefix.push(choice);
-    else if (name.includes(query) || [choice.result.noc, choice.result.nation].some((name) => fold(name ?? '').includes(query))) {
-      other.push(choice);
+    else {
+      const searchable = fold([result.name, result.noc, result.nation, event?.title, choice.raceLabel, program?.date].join(' '));
+      if (terms.every((term) => searchable.includes(term))) other.push(choice);
     }
   }
   return prefix.concat(other);
@@ -22,6 +28,7 @@ export function createCompetitorPicker(root, onChange) {
   const popup = root.querySelector('#competitor-popup');
   const list = root.querySelector('#competitor-matches');
   const empty = root.querySelector('#competitor-empty');
+  const refine = root.querySelector('#competitor-refine');
   const count = root.querySelector('#competitor-count');
   let choices = new Map();
   let matches = [];
@@ -72,8 +79,9 @@ export function createCompetitorPicker(root, onChange) {
   }
 
   function show({ autocomplete = false, last = false } = {}) {
-    matches = matchingCompetitors(choices.values(), raw);
-    list.replaceChildren(...matches.map(({ key, result, meta }) => {
+    const results = matchingCompetitors(choices.values(), raw);
+    matches = results.slice(0, maxOptions);
+    list.replaceChildren(...matches.map(({ key, result, meta, raceLabel, courseLabel }) => {
       const option = document.createElement('li');
       option.id = `competitor-option-${key}`;
       option.dataset.key = key;
@@ -84,11 +92,16 @@ export function createCompetitorPicker(root, onChange) {
       const detail = document.createElement('span');
       detail.className = 'competitor-option-meta';
       detail.textContent = meta;
-      option.append(name, detail);
+      const race = document.createElement('span');
+      race.className = 'competitor-option-meta';
+      race.textContent = [raceLabel, courseLabel].filter(Boolean).join(' · ');
+      option.append(name, detail, race);
       return option;
     }));
     empty.hidden = matches.length > 0;
-    count.textContent = `${matches.length} ${matches.length === 1 ? 'match' : 'matches'} in this race`;
+    refine.hidden = results.length <= maxOptions;
+    refine.textContent = refine.hidden ? '' : `Showing ${maxOptions} of ${number.format(results.length)} matches. Type more to narrow results.`;
+    count.textContent = refine.hidden ? `${results.length} ${results.length === 1 ? 'match' : 'matches'}` : refine.textContent;
     list.scrollTop = 0;
     setExpanded(true);
     if (!matches.length) setActive(-1);
@@ -129,6 +142,9 @@ export function createCompetitorPicker(root, onChange) {
     edit(input.selectionStart === input.value.length && event.inputType?.startsWith('insert'));
   });
   input.addEventListener('compositionend', () => edit(false));
+  input.addEventListener('click', () => {
+    if (popup.hidden) edit(false);
+  });
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -167,7 +183,6 @@ export function createCompetitorPicker(root, onChange) {
   });
 
   return {
-    get value() { return selected?.key ?? ''; },
     setChoices(next, choice) {
       choices = next;
       select(choice);

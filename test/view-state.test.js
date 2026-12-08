@@ -9,12 +9,13 @@ test('view filters round-trip without changing the year, view or unrelated param
   const state = {
     regions: ['europe', 'worlds'], races: [195121, 195400], nation: 'GBR',
     category: 'female', age: '20–24', q: 'Ana & Émile', page: 2,
-    event: '195400', shown: 'female', against: 'open', competitor: '23456-789',
+    event: '195400', shown: 'female', against: 'open', competitor: '23456-789', matchCourse: true,
   };
   assert.equal(writeViewState(target, state), target);
   assert.deepEqual(readViewState(target.searchParams), state);
   assert.equal(target.searchParams.get('year'), 'all');
   assert.equal(target.searchParams.get('view'), 'depth');
+  assert.equal(target.searchParams.get('matchCourse'), '1');
   assert.equal(target.searchParams.get('keep'), '1');
 });
 
@@ -29,12 +30,14 @@ test('no selected races or regions is distinct from all, and default values stay
   assert.equal(defaults.regions, null);
   assert.equal(defaults.races, null);
   assert.equal(defaults.page, 1);
+  assert.equal(defaults.matchCourse, false);
   writeViewState(target, defaults);
   assert.equal(target.search, '');
 });
 
 test('ignores malformed race IDs and page numbers', () => {
-  const state = readViewState(url('?races=0,-4,2.7,1e3,9007199254740992,195121&page=1e3').searchParams);
+  const state = readViewState(url('?races=0,-4,2.7,1e3,9007199254740992,195121&page=1e3&matchCourse=0').searchParams);
   assert.deepEqual(state.races, [195121]);
   assert.equal(state.page, 1);
+  assert.equal(state.matchCourse, false);
 });

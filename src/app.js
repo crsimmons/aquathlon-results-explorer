@@ -1,4 +1,4 @@
-import { compareLabels, competitorFromKey, competitorInRace, divisionLabel, eventCompetitors, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
+import { compareLabels, courseFormat, datasetCompetitors, divisionLabel, eventDepth, eventsInGroups, eventsWithCourse, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
 import { createCompetitorPicker } from './competitor-picker.js';
 import { readViewState, writeViewState } from './view-state.js';
 
@@ -30,14 +30,18 @@ let groupEvents;
 let selectedRaceIds = null;
 let scopeRaceCount;
 let eventById;
-let competitorEvent;
-let competitorChoices = new Map();
-let competitorSelection;
+let allResults;
+let competitorChoices;
+let competitorLoad = 'idle';
+let competitorKey = '';
+let matchCourse = false;
 let view = 'rankings';
 let page = 1;
 let loadVersion = 0;
 const competitorPicker = createCompetitorPicker($('competitor-picker'), (choice) => {
-  competitorSelection = choice;
+  competitorKey = choice?.key ?? '';
+  if (!choice?.program.course) matchCourse = false;
+  setDepthEvents();
   renderDepth();
   saveFilters();
 });
@@ -86,7 +90,7 @@ function updateNav() {
 function navigate(targetView, targetYear) {
   const url = urlFor(targetView, targetYear);
   if (targetYear !== requestedYear) {
-    for (const key of ['regions', 'races', 'event', 'competitor', 'page']) url.searchParams.delete(key);
+    for (const key of ['regions', 'races', 'event', 'page']) url.searchParams.delete(key);
   }
   if (url.href !== location.href) history.pushState(null, '', url);
   syncLocation();
@@ -120,6 +124,9 @@ function restoreFilters() {
   selectedGroups = state.regions === null ? null : new Set(state.regions);
   selectedRaceIds = state.races === null ? null : new Set(state.races.filter((id) => eventById.has(id)));
   if (selectedRaceIds?.size === season.events.length) selectedRaceIds = null;
+  competitorKey = state.competitor;
+  const competitor = competitorChoices?.get(competitorKey);
+  matchCourse = Boolean(state.matchCourse && competitorKey && (!competitorChoices || competitor?.program.course));
   setGroupOptions();
   applyGroupScope();
   for (const [key, id] of Object.entries(filterControls)) {
@@ -130,22 +137,18 @@ function restoreFilters() {
       if (control instanceof HTMLSelectElement && control.selectedIndex === -1) control.selectedIndex = 0;
     }
   }
-  competitorSelection = competitorFromKey(season, state.competitor);
-  syncCompetitorRace();
-  competitorPicker.select(raceSelection());
-  if (competitorSelection) $('competitor-filter').open = true;
+  competitorPicker.select(competitor);
+  if (competitorKey) $('competitor-filter').open = true;
   page = state.page;
 }
 
 function saveFilters() {
   if (year !== requestedYear) return;
-  syncCompetitorRace();
   const event = $('event');
-  const competitor = competitorSelection?.key ?? '';
   const url = writeViewState(urlFor(view, year), {
-    regions: selectedGroups, races: selectedRaceIds, page, competitor,
+    regions: selectedGroups, races: selectedRaceIds, page, competitor: competitorKey, matchCourse,
     ...Object.fromEntries(Object.entries(filterControls).map(([key, id]) => [key, $(id).value])),
-    event: event.selectedIndex > 0 || competitor ? event.value : '',
+    event: event.selectedIndex > 0 || competitorKey ? event.value : '',
   });
   if (url.href !== location.href) history.replaceState(null, '', url);
   updateNav();
@@ -187,7 +190,7 @@ async function loadYear(targetYear) {
   setNotice(`Loading results for ${period}…${previous}`);
   try {
     // Version the season URL so cached exports without region data aren't reused.
-    const data = await getJSON(`./data/${targetYear}.json?schema=2`);
+    const data = await (targetYear === allYears ? getAllResults() : getJSON(`./data/${targetYear}.json?schema=2`));
     if (version !== loadVersion) return;
     const people = seasonAthletes(data);
     const nations = new Map();
@@ -271,10 +274,20 @@ function applyGroupScope() {
   $('group-summary').textContent = `Race regions: ${scope}`;
   $('all-groups').hidden = groups === null;
   groupEvents = eventsInGroups(season.events, selectedGroups);
-  const choices = groupEvents.map((event) => [String(event.id), eventOptionLabel(event)]);
-  setOptions($('event'), choices.length ? choices : [['', 'No events']]);
-  $('event').disabled = !choices.length;
+  setDepthEvents();
   setRaceOptions();
+}
+
+function matchedFormat() {
+  return matchCourse ? courseFormat(competitorChoices?.get(competitorKey)?.program.course) : '';
+}
+
+function setDepthEvents() {
+  const format = matchedFormat();
+  const events = eventsWithCourse(groupEvents, season.programs, format);
+  const choices = events.map((event) => [String(event.id), eventOptionLabel(event)]);
+  setOptions($('event'), choices.length ? choices : [['', format ? 'No matching races' : 'No events']]);
+  $('event').disabled = !choices.length;
 }
 
 function setRaceOptions() {
@@ -368,76 +381,122 @@ function distanceLabel(course) {
   }).join(' / ');
 }
 
-function raceSelection() {
-  return competitorInRace(competitorSelection, competitorChoices) ?? competitorSelection;
+function getAllResults() {
+  return allResults ??= getJSON('./data/all.json?schema=2').catch((error) => {
+    allResults = undefined;
+    throw error;
+  });
 }
 
-function syncCompetitorRace() {
-  const event = eventById.get(Number($('event').value));
-  if (event === competitorEvent) return;
-  competitorEvent = event;
-  competitorChoices = new Map(event ? eventCompetitors(season, event.id).map((entry) => [entry.key, entry]) : []);
-  const occurrences = new Map();
-  for (const { result } of competitorChoices.values()) occurrences.set(result.id, (occurrences.get(result.id) ?? 0) + 1);
-  for (const entry of competitorChoices.values()) {
-    const { program, result } = entry;
-    const extra = occurrences.get(result.id) > 1 ? [dateLabel(program.date), result.time || result.status] : [];
-    entry.meta = [`${program.age} ${divisionLabel(program.division)}`, result.noc, ...extra].filter(Boolean).join(' · ');
+const hasTimedFinish = ({ place, time }) => place !== null && timeInMillis(time) !== null;
+
+function categoryFinishLabel(result, program) {
+  const finish = result.place === null ? 'No recorded place' : ordinal(result.place);
+  return `${finish} in ${program.age} ${divisionLabel(program.division)}`;
+}
+
+async function loadCompetitors() {
+  if (competitorLoad === 'loading' || competitorChoices) return;
+  competitorLoad = 'loading';
+  const notice = $('competitor-load');
+  const retry = $('competitor-retry');
+  notice.hidden = false;
+  notice.textContent = 'Loading competitor results from all years…';
+  retry.hidden = true;
+  try {
+    const data = await getAllResults();
+    competitorChoices = new Map(datasetCompetitors(data).map((entry) => {
+      const { event, program, result } = entry;
+      entry.raceLabel = [event.year, event.shortTitle].filter(Boolean).join(' · ');
+      entry.courseLabel = program.course ? distanceLabel(program.course) : 'Course distances not recorded';
+      entry.meta = [result.noc, categoryFinishLabel(result, program),
+        hasTimedFinish(result) ? result.time : result.status || 'No valid timed finish',
+        program.date && dateLabel(program.date)].filter(Boolean).join(' · ');
+      return [entry.key, entry];
+    }));
+    competitorLoad = 'ready';
+    const competitor = competitorChoices.get(competitorKey);
+    if (!competitor?.program.course) matchCourse = false;
+    competitorPicker.setChoices(competitorChoices, competitor);
+    $('competitor').disabled = $('competitor-toggle').disabled = false;
+    if (notice === document.activeElement) $('competitor').focus({ preventScroll: true });
+    notice.textContent = '';
+    notice.hidden = true;
+    if (competitorKey) {
+      setDepthEvents();
+      if (view === 'depth') renderDepth();
+    }
+  } catch (error) {
+    console.error(error);
+    competitorLoad = 'failed';
+    notice.textContent = 'Could not load competitor results.';
+    retry.hidden = false;
+    if (notice === document.activeElement) retry.focus({ preventScroll: true });
   }
-  competitorPicker.setChoices(competitorChoices, raceSelection());
 }
 
 function renderDepth() {
-  syncCompetitorRace();
-  const event = competitorEvent;
+  const event = eventById.get(Number($('event').value));
   const categories = $('categories').value;
   const field = $('field').value;
-  const competitor = competitorChoices.get(competitorPicker.value);
-  const groups = event ? eventDepth(season, event.id, { categories, field, competitor }) : [];
   const picker = $('competitor-filter');
-  picker.hidden = !event || (!competitorChoices.size && !competitorSelection);
-  const name = (competitor ?? competitorSelection)?.result.name;
-  picker.querySelector('summary').textContent = name ? `Compare: ${name}` : 'Compare a competitor';
+  if (picker.open && competitorLoad === 'idle') loadCompetitors();
+  const competitor = competitorChoices?.get(competitorKey);
+  const format = matchedFormat();
+  const crossRace = Boolean(event && competitor && competitor.program.event !== event.id);
+  const groups = event ? eventDepth(season, event.id, { categories, field, competitor, format }) : [];
+  const summary = competitor ? `Compare: ${competitor.result.name}` : 'Compare a competitor';
+  if (picker.querySelector('summary').textContent !== summary) picker.querySelector('summary').textContent = summary;
   const status = $('competitor-status');
-  status.hidden = !competitorSelection;
-  if (competitorSelection && !competitor) {
-    status.textContent = event ? `No age-group result for ${name} in this race. They’re still selected.`
-      : `Select a race to compare ${name}.`;
-  } else if (competitor) {
-    const { result, program } = competitor;
-    const active = groups.find(({ overlay }) => overlay);
-    const timed = result.place !== null && timeInMillis(result.time) !== null;
-    const ownShown = !categories || categories === program.division;
-    let note;
-    if (!timed) note = 'No valid timed finish; not plotted.';
-    else if (!program.course || !program.courseDate) note = 'Course or race date not recorded; not plotted.';
-    else if (!active) note = 'No displayed categories share this course and date.';
-    else if (active.overlay.overall === null) note = 'No timed finishers in the comparison field; no otter marker.';
-    else {
-      const placement = depthPlaceLabel(active.overlay.overall, {
-        total: active.fieldSize, division: field ? divisionLabel(field) : '', hypothetical: active.overlay.hypothetical,
-      });
-      note = `Otter: ${placement}.${ownShown ? ' A double ring marks their own age group.' : ''}`;
-    }
-    const hint = !ownShown ? ' Show all divisions to see their own category.' : '';
-    status.textContent = `${result.name}${timed ? ` · ${result.time}` : ''} · ${program.age} ${divisionLabel(program.division)}. ${note}${hint}`;
-  }
+  const message = competitor ? competitorMessage(competitor, event, groups, categories, crossRace)
+    : competitorKey && competitorChoices ? 'The linked result is not in the dataset. Choose another competitor result.' : '';
+  if (status.textContent !== message) status.textContent = message;
+  status.hidden = !message;
+  $('course-filter').hidden = !competitor?.program.course;
+  $('match-course').checked = Boolean(format);
+  const matches = $('event').disabled ? 0 : $('event').options.length;
+  const matchCount = format ? `${number(matches)} of ${countLabel(groupEvents.length, 'race')} in scope` : '';
+  if ($('course-filter-count').textContent !== matchCount) $('course-filter-count').textContent = matchCount;
   const container = $('depth-results');
   if (!groups.length) {
     const empty = event ? 'No categories match this selection for this event.'
-      : season.events.length ? 'No races in the selected regions. Choose another region or show all.'
-        : 'No age-group events for the selected period.';
+      : format && groupEvents.length ? 'No races in scope match the selected result’s format and distances. Change the year or regions, or turn off the filter.'
+        : season.events.length ? 'No races in the selected regions. Choose another region or show all.'
+          : 'No age-group events for the selected period.';
     container.replaceChildren(element('p', empty, 'empty'));
     return;
   }
-  container.replaceChildren(...groups.map((group) => depthChart(group, event, field)));
+  const matchingCourse = format ? competitor.program.course : null;
+  container.replaceChildren(...groups.map((group) => depthChart(group, event, field, matchingCourse)));
 }
 
-function depthChart(group, event, field) {
+function competitorMessage({ result, program, raceLabel, courseLabel }, event, groups, categories, crossRace) {
+  const timed = hasTimedFinish(result);
+  const source = [result.name, timed ? result.time : '', categoryFinishLabel(result, program),
+    raceLabel, program.date && dateLabel(program.date), courseLabel].filter(Boolean).join(' · ');
+  let note;
+  if (!timed) note = 'No valid timed finish; not plotted.';
+  else if (!event) note = matchCourse ? '' : 'Select a race to compare this time.';
+  else if (crossRace) {
+    note = 'Cross-race comparison. Times are not adjusted for course distance or conditions.';
+    if (groups.length && groups.every(({ overlay }) => overlay.overall === null)) {
+      note += ' No timed finishers in the selected comparison field; no otter marker.';
+    }
+  } else if (!groups.some(({ overlay }) => overlay)) note = 'No displayed categories are in the same comparison field as this result.';
+  else if (!groups.some(({ overlay }) => overlay && overlay.overall !== null)) {
+    note = 'No timed finishers in the comparison field; no otter marker.';
+  } else note = categories && categories !== program.division ? 'The otter marks this time.' : 'A double-ringed otter marks their own age group.';
+  const hint = !crossRace && event && categories && categories !== program.division ? ' Show all divisions to see their own category.' : '';
+  return note ? `${source}. ${note}${hint}` : `${source}.`;
+}
+
+function depthChart(group, event, field, matchingCourse) {
   const section = element('section', undefined, 'depth-group');
   const info = element('div', undefined, 'depth-info');
-  const heading = group.course ? distanceLabel(group.course) : 'Unverified course';
-  info.append(element('h2', heading), element('p', group.date ? dateLabel(group.date) : 'Course or race date not recorded'));
+  const course = group.course ?? matchingCourse;
+  const heading = course ? distanceLabel(course) : 'Unverified course';
+  info.append(element('h2', heading), element('p', group.date ? dateLabel(group.date)
+    : course ? 'Race date not recorded' : 'Course or race date not recorded'));
   section.append(info);
 
   const total = group.fieldSize;
@@ -451,11 +510,16 @@ function depthChart(group, event, field) {
   const fieldLabel = total ? `${lead} ${countLabel(total, finisher)}`
     : group.course ? `No ${finisher}s on this course` : 'Overall places unavailable';
   section.append(element('p', fieldLabel, 'field-count'));
-  if (group.course && group.placed > total) {
+  if (total && !group.course) {
+    section.append(element('p', matchingCourse ? 'This field may include results from different dates.'
+      : 'This field may include results from different courses or dates.', 'depth-note'));
+  }
+  if ((total || group.course) && group.placed > total) {
     section.append(element('p', `${countLabel(group.placed - total, 'finisher')} without a valid time excluded from the comparison field.`, 'depth-note'));
   }
-  if (hasHypothetical) {
-    section.append(element('p', `“If added” shows where each athlete’s time would place in the ${division} field on its own.`, 'depth-note'));
+  if (overlayPlace !== null) {
+    const qualifier = group.overlay.hypothetical ? ' if added to the field' : '';
+    section.append(element('p', `Otter: ${ordinal(overlayPlace)} overall${qualifier}.`, 'depth-note'));
   }
   if (total) {
     section.append(element('p', 'Badges 1–4 show category place. The number beside each badge is the overall place. Select a result for details.', 'depth-note'));
@@ -615,7 +679,7 @@ function showAthlete(athlete) {
 function depthPlaceLabel(place, { total, division, hypothetical }) {
   if (place === null) return 'overall place unavailable in this field';
   const count = countLabel(total, 'timed finisher');
-  if (hypothetical) return `would place ${ordinal(place)} if added to the ${division} field of ${count}`;
+  if (hypothetical) return `would place ${ordinal(place)} if added to the ${division || 'combined'} field of ${count}`;
   return `${ordinal(place)} overall of ${count} in the ${division || 'combined'} field`;
 }
 
@@ -699,6 +763,19 @@ for (const id of ['event', 'categories', 'field']) {
     saveFilters();
   });
 }
+$('match-course').addEventListener('change', ({ target }) => {
+  matchCourse = target.checked;
+  setDepthEvents();
+  renderDepth();
+  saveFilters();
+});
+$('competitor-filter').addEventListener('toggle', () => {
+  if ($('competitor-filter').open && competitorLoad === 'idle') loadCompetitors();
+});
+$('competitor-retry').addEventListener('click', () => {
+  $('competitor-load').focus({ preventScroll: true });
+  loadCompetitors();
+});
 $('rank-summary').tabIndex = -1;
 syncLocation();
 start();

@@ -128,31 +128,39 @@
           <option value="open">Open</option>
         </select></label>
       </div>
-      <details id="competitor-filter" class="competitor-filter" hidden>
+      <details id="competitor-filter" class="competitor-filter">
         <summary>Compare a competitor</summary>
         <div id="competitor-picker" class="competitor-picker">
-          <label class="sr-only" for="competitor">Competitor</label>
+          <label for="competitor">Search results from all years</label>
           <div class="competitor-input">
-            <input id="competitor" type="text" role="combobox" aria-autocomplete="both" aria-expanded="false" aria-controls="competitor-matches" placeholder="Name or nation" autocomplete="off" autocorrect="off" spellcheck="false">
+            <input id="competitor" type="text" role="combobox" aria-autocomplete="both" aria-expanded="false" aria-controls="competitor-matches" placeholder="Name, nation or race" autocomplete="off" autocorrect="off" spellcheck="false" disabled>
             <button id="competitor-clear" type="button" aria-label="Clear competitor" hidden>×</button>
-            <button id="competitor-toggle" type="button" tabindex="-1" aria-label="Show competitor matches" aria-controls="competitor-matches" aria-expanded="false">
+            <button id="competitor-toggle" type="button" tabindex="-1" aria-label="Show competitor matches" aria-controls="competitor-matches" aria-expanded="false" disabled>
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m4 6 4 4 4-4"/></svg>
             </button>
           </div>
           <div id="competitor-popup" class="competitor-popup" hidden>
-            <ul id="competitor-matches" role="listbox" aria-label="Matching competitors"></ul>
-            <p id="competitor-empty" hidden>No matching competitors.</p>
+            <ul id="competitor-matches" role="listbox" aria-label="Matching competitor results"></ul>
+            <p id="competitor-empty" hidden>No matching results. Try another name, nation or race.</p>
+            <p id="competitor-refine" hidden></p>
           </div>
           <p id="competitor-count" class="sr-only" role="status"></p>
         </div>
+        <p id="competitor-load" class="competitor-status" role="status" tabindex="-1" hidden></p>
+        <button id="competitor-retry" type="button" hidden>Retry competitor search</button>
       </details>
       <p id="competitor-status" class="competitor-status" role="status" hidden></p>
+      <div id="course-filter" class="checkbox-options course-filter" hidden>
+        <label><input id="match-course" type="checkbox" aria-controls="event depth-results"> Match race format and distances</label>
+        <p id="course-filter-count" class="course-filter-count" role="status"></p>
+      </div>
       <div id="depth-results"></div>
       <details class="method">
         <summary>How overall places are calculated</summary>
-        <p>Overall place is calculated by recorded finish time, not an official placing. Only age-group finishers with a valid time on the same date and listed course count. Equal times share a place.</p>
-        <p>For a result outside the comparison field, the chart shows where that time would place if added to the field on its own. A time slower than every finisher in the field places just after the last one.</p>
-        <p>The shaded span runs from the fastest to the slowest timed finisher among the category’s top four. These ranks show how the leaders placed on the day, not how hard the course was.</p>
+        <p>Overall place is calculated from valid age-group finish times, not official overall placings. Fields are grouped by recorded date and course. Equal times share a place.</p>
+        <p>A time from outside the field is ranked as if added on its own. A time slower than every finisher places just after the last one.</p>
+        <p>A time from another event is compared as recorded, with no adjustment for course distance or conditions. When a competitor’s time is selected, results with an unrecorded course or date can be compared in a separate field.</p>
+        <p>The shaded span runs from the fastest to the slowest timed finisher among the category’s top four.</p>
       </details>
     </div>
     <footer id="coverage" class="coverage" hidden>

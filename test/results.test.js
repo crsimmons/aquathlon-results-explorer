@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { combineSeasons, prepareSeason } from '../scripts/source.mjs';
-import { competitorFromKey, competitorInRace, eventCompetitors, eventDepth, eventsInGroups, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
+import { courseFormat, datasetCompetitors, eventDepth, eventsInGroups, eventsWithCourse, rankAthletes, seasonAthletes, timeInMillis } from '../src/analysis.js';
 
 const course = [{ segment: 'Swim', distance: 1000 }, { segment: 'Run', distance: 5000 }];
 const result = (id, place, time = '00:30:00', fields = {}) => ({
@@ -248,7 +248,7 @@ test('plots a competitor by time while distinguishing official and hypothetical 
     program(6, [result(11, 1, '00:08:00')], { event_id: 200 }),
     program(7, [result(12, 1, '00:00:00')], { prog_name: '35-39 Female AG' }),
   );
-  const competitors = eventCompetitors(season, 100);
+  const competitors = datasetCompetitors(season).filter(({ event }) => event.id === 100);
   assert.equal(competitors.length, 11);
   const competitor = competitors.find(({ key }) => key === '1-1');
   const groups = eventDepth(season, 100, { competitor, field: 'open' });
@@ -261,35 +261,98 @@ test('plots a competitor by time while distinguishing official and hypothetical 
     { actual: false, place: 2, fieldSize: 3, tied: true },
     { actual: false, place: 2, fieldSize: 1, tied: false },
   ]);
-  assert.equal(eventDepth(season, 100, { competitor: eventCompetitors(season, 200)[0] }).some(({ overlay }) => overlay), false);
 });
 
-test('retains the competitor by ID across races, choosing a timed result if there is more than one', () => {
-  const season = seasonOf(
-    program(1, [result(1, 2)]),
-    program(2, [result(1, 'DNF')], { event_id: 200 }),
-    program(3, [result(1, 3)], { event_id: 200 }),
-    program(4, [result(2, 1, '00:28:00', { athlete_full_name: 'Athlete 1' })], { event_id: 300 }),
+test('keeps each source result selectable and compares its exact time across races and years', () => {
+  const source = seasonOf(program(1, [result(1, 2, '00:30:00'), result(2, 'DNF', '00:20:00')], {
+    prog_date: '2025-07-18', prog_distances: [], event: { event_date: '2025-07-18' },
+  }));
+  const target = seasonOf(
+    program(2, [result(1, 1, '00:22:00'), result(3, 2, '00:29:00')], { event_id: 200 }),
+    program(3, [result(4, 1, '00:30:00')], { event_id: 200, prog_distances: [{ segment: 'Run', distance: 2500 }] }),
+    program(4, [result(5, 1, '00:24:00')], { event_id: 200, prog_distances: [] }),
+    program(5, [result(6, 1, '00:31:00')], { event_id: 300 }),
+    program(6, [result(7, 1, '00:00:00')], { event_id: 400 }),
   );
-  const entries = (eventId) => new Map(eventCompetitors(season, eventId).map((entry) => [entry.key, entry]));
-  const selected = competitorFromKey(season, '1-1');
-  assert.equal(competitorInRace(selected, entries(100)).key, '1-1');
-  assert.equal(competitorInRace(selected, entries(200)).key, '3-1');
-  assert.equal(competitorInRace(selected, entries(300)), undefined);
-  assert.equal(competitorFromKey(season, '2-2'), undefined);
-  assert.equal(competitorFromKey(season, 'bogus'), undefined);
+  const dataset = combineSeasons([['2025', source], ['2026', target]]);
+  const competitors = datasetCompetitors(dataset);
+  assert.deepEqual(competitors.filter(({ result }) => result.id === 1).map(({ key, event }) => [key, event.year]), [
+    ['2-1', '2026'], ['1-1', '2025'],
+  ]);
+  const competitor = competitors.find(({ key }) => key === '1-1');
+  const groups = new Map(eventDepth(target, 200, { competitor }).map((group) => [group.categories[0].program.id, group]));
+  for (const [id, place, fieldSize, tied] of [[2, 3, 2, false], [3, 1, 1, true], [4, 2, 1, false]]) {
+    const group = groups.get(id);
+    assert.deepEqual(group.overlay, { overall: place, hypothetical: true });
+    assert.equal(group.fieldSize, fieldSize);
+    assert.deepEqual(group.categories[0].competitorPlace, { actual: false, place, fieldSize, tied });
+  }
+  assert.equal(eventDepth(target, 200).find(({ course }) => !course).fieldSize, 0);
+  assert.equal(eventDepth(target, 300, { competitor })[0].overlay.overall, 1);
+  assert.equal(eventDepth(target, 400, { competitor })[0].overlay.overall, null);
+  const [againstOpen] = eventDepth(target, 200, { competitor, field: 'open' });
+  assert.equal(againstOpen.overlay.overall, null);
+  assert.ok(againstOpen.categories[0].competitorPlace); // Category rank is independent of the plot field.
+
+  const nonFinisher = competitors.find(({ key }) => key === '1-2');
+  for (const group of eventDepth(target, 200, { competitor: nonFinisher })) {
+    assert.equal(group.overlay.overall, null);
+    assert.equal(group.categories[0].competitorPlace, null);
+  }
 });
 
-test('retains the recorded category result without projecting invalid times or unverified courses', () => {
+test('filters events and comparison fields by ordered leg distances, ignoring lap counts and leg numbering', () => {
+  const legs = (first, last) => [
+    { segment: 'run', distance: first }, { segment: 'swim', distance: 1000 }, { segment: 'run', distance: last },
+  ];
+  const format = courseFormat(legs(2500, 2500));
+  const season = seasonOf(
+    program(1, [result(1, 1)], { prog_distances: legs(2500, 2500) }),
+    program(2, [result(2, 1)], { event_id: 200, prog_date: '2026-07-19', prog_distances: [
+      { segment: 'run 1', distance: 2500, laps: 1 }, { segment: 'swim', distance: 1000, laps: 2 },
+      { segment: 'run 2', distance: 2500, laps: 2 },
+    ] }),
+    program(3, [result(3, 1)], { event_id: 200, prog_distances: legs(2700, 2300) }),
+    program(4, [result(4, 1)], { event_id: 200, prog_distances: [] }),
+    program(5, [result(5, 1)], { event_id: 300 }),
+    program(6, [result(6, 1)], { event_id: 400, prog_distances: [] }),
+  );
+  assert.notEqual(courseFormat([legs(2500, 2500)[1], legs(2500, 2500)[0], legs(2500, 2500)[2]]), format);
+  assert.deepEqual(eventsWithCourse(season.events, season.programs, format).map(({ id }) => id), [100, 200]);
+  assert.deepEqual(eventsWithCourse(season.events.filter(({ id }) => id !== 100), season.programs, format).map(({ id }) => id), [200]);
+  assert.equal(eventsWithCourse(season.events, season.programs, '').length, 4);
+  const competitor = datasetCompetitors(season).find(({ key }) => key === '1-1');
+  assert.equal(eventDepth(season, 200, { competitor }).length, 3);
+  const matched = eventDepth(season, 200, { competitor, format });
+  assert.equal(matched.length, 1);
+  assert.equal(matched[0].categories[0].program.id, 2);
+  assert.equal(matched[0].fieldSize, 1);
+  assert.deepEqual(matched[0].overlay, { overall: 1, hypothetical: true });
+});
+
+test('keeps distinct results with reused athlete IDs but does not count identical rows twice', () => {
+  const first = result(1, 1, '00:28:00');
+  const season = seasonOf(
+    program(1, [first, first, result(1, 2, '00:30:00')]),
+    program(2, [result(2, 1, '00:29:00')], { event_id: 200 }),
+  );
+  const [fast, slow] = datasetCompetitors(season);
+  assert.deepEqual([fast.key, slow.key], ['1-1', '1-1-2']);
+  assert.equal(eventDepth(season, 100)[0].fieldSize, 2);
+  assert.equal(eventDepth(season, 200, { competitor: fast })[0].overlay.overall, 1);
+  assert.equal(eventDepth(season, 200, { competitor: slow })[0].overlay.overall, 2);
+});
+
+test('compares a valid result in its unverified source field but does not project invalid times', () => {
   const season = seasonOf(
     program(1, [result(1, 3, '00:28:00')], { prog_distances: [] }),
     program(2, [result(2, 4, '00:00:00')]),
     program(3, [result(3, 'DNF', '00:21:00')], { prog_name: '25-29 Open AG' }),
     program(4, [result(4, 1, '00:30:00')], { prog_name: '30-34 Open AG' }),
   );
-  for (const [index, competitor] of eventCompetitors(season, 100).slice(0, 3).entries()) {
+  for (const [index, competitor] of datasetCompetitors(season).slice(0, 3).entries()) {
     const active = eventDepth(season, 100, { competitor }).find(({ overlay }) => overlay);
-    assert.equal(active.overlay.overall, null);
+    assert.equal(active.overlay.overall, index === 0 ? 1 : null);
     assert.deepEqual(active.categories.map(({ competitorPlace }) => competitorPlace).filter(Boolean), [
       { actual: true, place: [3, 4, null][index] },
     ]);

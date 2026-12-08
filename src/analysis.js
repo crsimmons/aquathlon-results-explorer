@@ -81,27 +81,30 @@ export function rankAthletes(athletes, { noc = '', sex = '', age = '', query = '
   return { matches, fieldSize: field.length };
 }
 
-export function eventCompetitors(season, eventId) {
-  return season.programs.filter((program) => program.event === eventId).flatMap((program) =>
-    program.results.map((result) => ({ key: `${program.id}-${result.id}`, result, program }))
-  ).sort((a, b) => compareLabels(a.result.name, b.result.name) || compareLabels(a.program.age, b.program.age));
+function uniqueResults(results) {
+  // Some source programs repeat identical rows, or reuse one athlete ID for distinct results.
+  const seen = new Set();
+  return results.filter((result) => {
+    const key = JSON.stringify(result);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
-export function competitorFromKey(season, key) {
-  if (!/^\d+-\d+$/.test(key)) return undefined;
-  const [programId, athleteId] = key.split('-').map(Number);
-  const program = season.programs.find(({ id }) => id === programId);
-  const result = program?.results.find(({ id }) => id === athleteId);
-  return result ? { key: `${program.id}-${result.id}`, result, program } : undefined;
-}
-
-export function competitorInRace(selection, choices) {
-  if (!selection) return undefined;
-  const exact = choices.get(selection.key);
-  if (exact) return exact;
-  const entries = [...choices.values()].filter(({ result }) => result.id === selection.result.id);
-  const placed = entries.filter(({ result }) => result.place !== null);
-  return placed.find(({ result }) => timeInMillis(result.time) !== null) ?? placed[0] ?? entries[0];
+export function datasetCompetitors(dataset) {
+  const events = new Map(dataset.events.map((event) => [event.id, event]));
+  return dataset.programs.flatMap((program) => {
+    const occurrences = new Map();
+    return uniqueResults(program.results).map((result) => {
+      const count = (occurrences.get(result.id) ?? 0) + 1;
+      occurrences.set(result.id, count);
+      const key = `${program.id}-${result.id}${count > 1 ? `-${count}` : ''}`;
+      return { key, result, program, event: events.get(program.event) };
+    });
+  }).sort((a, b) => compareLabels(a.result.name, b.result.name) ||
+    compareLabels(b.program.date ?? b.event.year ?? '', a.program.date ?? a.event.year ?? '') ||
+    compareLabels(a.program.age, b.program.age) || a.program.id - b.program.id);
 }
 
 function timedFinishes(results) {
@@ -122,28 +125,45 @@ function placeAgainst(ms, fieldTimes) {
   return lo + 1;
 }
 
-export function eventDepth(season, eventId, { categories = '', field = '', competitor = null } = {}) {
+export function courseFormat(course) {
+  if (!course?.length) return '';
+  // Some exports label repeated legs “run 1” and “run 2” instead of “run”.
+  return JSON.stringify(course.map(({ segment, distance }) => [segment.replace(/\s+\d+$/, ''), distance]));
+}
+
+export function eventsWithCourse(events, programs, format) {
+  if (!format) return events;
+  const ids = new Set(programs.filter(({ course }) => courseFormat(course) === format).map(({ event }) => event));
+  return events.filter(({ id }) => ids.has(id));
+}
+
+export function eventDepth(season, eventId, { categories = '', field = '', competitor = null, format = '' } = {}) {
   const groups = new Map();
   for (const program of season.programs) {
-    if (program.event !== eventId) continue;
+    if (program.event !== eventId || (format && courseFormat(program.course) !== format)) continue;
     const course = program.course && program.courseDate ? program.course : null;
     const key = course ? JSON.stringify([program.courseDate, course]) : 'unknown';
     if (!groups.has(key)) groups.set(key, { course, date: course ? program.courseDate : null, programs: [] });
     groups.get(key).programs.push(program);
   }
+  const crossRace = Boolean(competitor && competitor.program.event !== eventId);
+  const competitorTime = competitor && competitor.result.place !== null ? timeInMillis(competitor.result.time) : null;
   const byDate = (a, b) => compareLabels(a.date ?? 'unknown', b.date ?? 'unknown');
   return [...groups.values()].sort(byDate).flatMap((group) => {
     const shown = group.programs.filter((program) => !categories || program.division === categories);
     if (!shown.length) return [];
+    const results = new Map(group.programs.map((program) => [program.id, uniqueResults(program.results)]));
     const placed = group.programs
       .filter((program) => !field || program.division === field)
-      .flatMap((program) => program.results.filter((result) => result.place !== null));
-    const timed = group.course ? timedFinishes(placed) : [];
-    const selected = competitor && group.programs.some(({ id }) => id === competitor.program.id) ? competitor : null;
-    const selectedTime = group.course && selected && selected.result.place !== null ? timeInMillis(selected.result.time) : null;
-    const overlay = selected ? {
+      .flatMap((program) => results.get(program.id).filter((result) => result.place !== null));
+    const actualProgram = crossRace ? undefined : group.programs.find(({ id }) => id === competitor?.program.id);
+    const compareCompetitor = crossRace || Boolean(actualProgram);
+    const selectedTime = compareCompetitor ? competitorTime : null;
+    // A selected time can be compared against unverified results in a separate raw-time field.
+    const timed = group.course || selectedTime !== null ? timedFinishes(placed) : [];
+    const overlay = compareCompetitor ? {
       overall: placeAgainst(selectedTime, timed),
-      hypothetical: !!field && selected.program.division !== field,
+      hypothetical: crossRace || (!!field && competitor.program.division !== field),
     } : null;
     return [{
       course: group.course,
@@ -154,11 +174,12 @@ export function eventDepth(season, eventId, { categories = '', field = '', compe
       categories: shown
         .sort((a, b) => compareLabels(a.division, b.division) || compareLabels(a.age, b.age))
         .map((program) => {
+          const rows = results.get(program.id);
           let competitorPlace = null;
-          if (selected?.program.id === program.id) {
-            competitorPlace = { actual: true, place: selected.result.place };
+          if (actualProgram?.id === program.id) {
+            competitorPlace = { actual: true, place: competitor.result.place };
           } else if (selectedTime !== null) {
-            const categoryTimes = timedFinishes(program.results);
+            const categoryTimes = timedFinishes(rows);
             const place = placeAgainst(selectedTime, categoryTimes);
             competitorPlace = { actual: false, place, fieldSize: categoryTimes.length, tied: place !== null && categoryTimes[place - 1] === selectedTime };
           }
@@ -166,8 +187,8 @@ export function eventDepth(season, eventId, { categories = '', field = '', compe
             program,
             competitorPlace,
             hypothetical: !!field && program.division !== field,
-            finishes: program.results.filter((result) => result.place !== null).length,
-            top: [1, 2, 3, 4].map((place) => program.results
+            finishes: rows.filter((result) => result.place !== null).length,
+            top: [1, 2, 3, 4].map((place) => rows
               .filter((result) => result.place === place)
               .map((result) => ({ ...result, overall: placeAgainst(timeInMillis(result.time), timed) }))),
           };

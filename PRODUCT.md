@@ -19,7 +19,7 @@ Make published World Triathlon age-group aquathlon results useful beyond an indi
 
 ## Positioning
 
-The explorer combines a configurable, cross-race leaderboard with same-course, same-day time comparisons. The leaderboard counts published age-group places; Category depth answers a different question: where a recorded finish time places in a chosen field. That comparison is derived, not an official overall result.
+The explorer combines a configurable, cross-race leaderboard with recorded finish-time comparisons. The leaderboard counts published age-group places; Category depth answers a different question: where a recorded finish time places in a chosen field. That comparison is derived, not an official overall result.
 
 ## Operating Context
 
@@ -30,8 +30,8 @@ The browser app is static: no database, backend, user accounts, or API key is re
 ## Capabilities and Constraints
 
 - **Athlete rankings:** Across the selected races, compare counts of first places, then second places, third places, and every lower place in order. Exact ties share a rank. If the visible counts are identical but ranks differ, show the lower placing that separates them. Nation, category, and age group come from the latest recorded race in the selection. Nation, category, and age-group filters define the ranking field; name search finds athletes without changing their rank.
-- **Category depth:** Plot each category’s top four on a shared overall-place scale. Choose which categories to display independently of the comparison field (**All finishers**, **Female**, or **Open**). Compare only valid finish times on the same course and date. Equal times share a place. A time from outside the field is placed as if added on its own; comparisons do not measure course difficulty.
-- **Compare a competitor:** Select an athlete to see their recorded finish and where that time would place in other categories. Distinguish the athlete’s actual category from the hypothetical placements. When switching events within the selected period, keep the chosen athlete and use their result from the new event if available.
+- **Category depth:** Plot each category’s top four on a shared overall-place scale. Choose which categories to display independently of the comparison field (**All finishers**, **Female**, or **Open**). Group valid finishes by recorded course and date. Equal times share a place. A time from outside the field is placed as if added on its own; comparisons do not measure course difficulty.
+- **Compare a competitor:** Choose a specific result from any race in the dataset and keep its recorded time selected across target races and years. Distinguish actual category places from hypothetical placements. Cross-race comparisons use raw times, with no distance or conditions adjustment. Results with unknown course or date are compared in a separate field.
 
 ## Brand Commitments
 

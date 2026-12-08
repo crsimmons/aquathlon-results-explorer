@@ -168,6 +168,7 @@ tbody tr > * { border-top: 1px solid var(--rule); }
 
 .competitor-filter { margin-top: .35rem; }
 .competitor-picker { position: relative; width: min(100%, 28rem); }
+.competitor-picker label { display: block; margin-bottom: .25rem; font-size: .875rem; font-weight: 650; }
 .competitor-input { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; background: var(--control); border: 1px solid var(--control-line); border-radius: var(--control-radius); }
 .competitor-input input { width: 100%; border: 0; background: none; }
 .competitor-input button { display: grid; place-items: center; padding: 0; border: 0; width: 2.75rem; color: var(--accent); }
@@ -182,7 +183,12 @@ tbody tr > * { border-top: 1px solid var(--rule); }
 .competitor-popup li[aria-selected='true'] { border-inline-start-color: var(--accent); }
 .competitor-option-meta, .competitor-status, .competitor-popup p { color: var(--muted); font-size: .875rem; }
 .competitor-popup p { padding: .55rem .65rem; }
+#competitor-refine { border-top: 1px solid var(--rule); }
+#competitor-retry { margin-top: .35rem; }
 .competitor-status { margin-top: .35rem; max-width: 80ch; overflow-wrap: anywhere; }
+.course-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .75rem; margin-top: .2rem; }
+.course-filter label { font-size: 1rem; }
+.course-filter-count { color: var(--muted); font-size: .875rem; }
 .competitor-place { display: block; margin-top: .25rem; font-size: .875rem; font-weight: 600; }
 .competitor-actual { padding-inline-start: .4rem; border-inline-start: 3px double var(--accent); color: var(--accent); }
 #depth-results { margin-top: .9rem; }
