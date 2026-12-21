@@ -450,12 +450,13 @@ function renderDepth() {
   const format = matchedFormat();
   const crossRace = Boolean(event && competitor && competitor.program.event !== event.id);
   const groups = event ? eventDepth(season, event.id, { categories, field, competitor, format, includeUnrecorded }) : [];
-  const summary = competitor ? `Compare: ${competitor.result.name}` : 'Compare a competitor';
+  const summary = competitor ? 'Change or clear source result' : 'Test a finish time against this field';
   if (picker.querySelector('summary').textContent !== summary) picker.querySelector('summary').textContent = summary;
   const status = $('competitor-status');
   const message = competitor ? competitorMessage(competitor, event, groups, categories, crossRace)
     : competitorKey && competitorChoices ? 'The linked result is not in the dataset. Choose another competitor result.' : '';
-  if (status.textContent !== message) status.textContent = message;
+  if (competitor) status.replaceChildren(...message);
+  else status.textContent = message;
   status.hidden = !message;
   $('course-filter').hidden = !competitor?.program.course;
   $('match-course').checked = Boolean(format);
@@ -480,8 +481,7 @@ function renderDepth() {
 
 function competitorMessage({ result, program, raceLabel, courseLabel }, event, groups, categories, crossRace) {
   const timed = hasTimedFinish(result);
-  const source = [result.name, timed ? result.time : '', categoryFinishLabel(result, program),
-    raceLabel, program.date && dateLabel(program.date), courseLabel].filter(Boolean).join(' · ');
+  const source = [raceLabel, categoryFinishLabel(result, program), courseLabel].join(' · ');
   let note;
   if (!timed) note = 'No valid timed finish; not plotted.';
   else if (!event) note = matchCourse ? '' : 'Select a race to compare this time.';
@@ -495,7 +495,14 @@ function competitorMessage({ result, program, raceLabel, courseLabel }, event, g
     note = 'No timed finishers in the comparison field; no otter marker.';
   } else note = categories && categories !== program.division ? 'The otter marks this time.' : 'A double-ringed otter marks their own age group.';
   const hint = !crossRace && event && categories && categories !== program.division ? ' Show all divisions to see their own category.' : '';
-  return note ? `${source}. ${note}${hint}` : `${source}.`;
+  const field = $('field').value;
+  const target = event ? [year === allYears ? event.year : year, event.shortTitle,
+    field ? divisionLabel(field) + ' finishers' : 'All finishers'].join(' · ') : 'No race selected';
+  const from = element('span');
+  from.append(element('strong', `${result.name}${timed ? ' · ' + result.time : ''} from `), source);
+  const against = element('span');
+  against.append(element('strong', 'Against: '), target);
+  return [from, against, element('span', note + hint)];
 }
 
 function depthChart(group, event, field, formatFiltered) {

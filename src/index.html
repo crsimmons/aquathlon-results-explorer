@@ -116,22 +116,22 @@
     </div>
     <div id="depth" hidden>
       <div class="filters depth-filters">
-        <label class="depth-event">Event<select id="event"></select></label>
+        <label class="depth-event">Target race<select id="event"></select></label>
         <label>Categories shown<select id="categories">
           <option value="">All divisions</option>
           <option value="female">Female</option>
           <option value="open">Open</option>
         </select></label>
-        <label>Compare against<select id="field">
+        <label>Ranking field<select id="field">
           <option value="">All finishers</option>
           <option value="female">Female</option>
           <option value="open">Open</option>
         </select></label>
       </div>
       <details id="competitor-filter" class="competitor-filter">
-        <summary>Compare a competitor</summary>
+        <summary>Test a finish time against this field</summary>
         <div id="competitor-picker" class="competitor-picker">
-          <label for="competitor">Search results from all years</label>
+          <label for="competitor">Choose a source result from any year</label>
           <div class="competitor-input">
             <input id="competitor" type="text" role="combobox" aria-autocomplete="both" aria-expanded="false" aria-controls="competitor-matches" placeholder="Name, nation or race" autocomplete="off" autocorrect="off" spellcheck="false" disabled>
             <button id="competitor-clear" type="button" aria-label="Clear competitor" hidden>×</button>
