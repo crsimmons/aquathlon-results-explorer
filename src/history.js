@@ -14,10 +14,10 @@ export function athleteIndex(data) {
   }
   for (const athlete of athletes.values()) {
     athlete.entries.sort((a, b) => compareLabels(b.program.date ?? b.event.year, a.program.date ?? a.event.year));
-    const { result, program } = athlete.entries[0];
+    const { result } = athlete.entries[0];
     const years = new Set(athlete.entries.map(({ event }) => event.year));
     athlete.result = result;
-    athlete.meta = [result.noc, program.age, [...years].join(', '), `ID ${athlete.key}`].filter(Boolean).join(' · ');
+    athlete.meta = [result.noc, [...years].join(', '), `ID ${athlete.key}`].filter(Boolean).join(' · ');
   }
   return athletes;
 }
