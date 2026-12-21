@@ -38,6 +38,7 @@
     <nav class="wrap view-nav" aria-label="Results views">
       <a href="?" data-view="rankings" aria-current="page">Athlete rankings</a>
       <a href="?view=depth" data-view="depth">Category depth</a>
+      <a href="?view=history" data-view="history">History</a>
     </nav>
   </div>
   <main class="wrap" id="main" tabindex="-1">
@@ -114,6 +115,13 @@
         <p>Nation, athlete category and age group come from the latest recorded race in the selection. The division shown next to an athlete’s age group is their race division (Female or Open). Name search does not change rank.</p>
       </details>
     </div>
+    <div id="history" hidden>
+      <p class="intro">Follow one athlete across all years.</p>
+      <div id="history-pickers" class="filters" hidden></div>
+      <p id="history-status" role="status"></p>
+      <label id="history-course-label" hidden>Course <select id="history-course"></select></label>
+      <div id="history-results"></div>
+    </div>
     <div id="depth" hidden>
       <div class="filters depth-filters">
         <label class="depth-event">Target race<select id="event"></select></label>
@@ -187,6 +195,7 @@
     </div>
     <div class="dialog-results">
       <p id="detail-rank-reason" class="rank-reason" hidden></p>
+      <a id="detail-history">Compare across years</a>
       <ul id="detail-results" class="race-list"></ul>
     </div>
   </dialog>

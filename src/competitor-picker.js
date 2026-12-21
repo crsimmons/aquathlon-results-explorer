@@ -22,14 +22,15 @@ export function matchingCompetitors(choices, text) {
 }
 
 export function createCompetitorPicker(root, onChange) {
-  const input = root.querySelector('#competitor');
-  const toggle = root.querySelector('#competitor-toggle');
-  const clear = root.querySelector('#competitor-clear');
-  const popup = root.querySelector('#competitor-popup');
-  const list = root.querySelector('#competitor-matches');
-  const empty = root.querySelector('#competitor-empty');
-  const refine = root.querySelector('#competitor-refine');
-  const count = root.querySelector('#competitor-count');
+  const input = root.querySelector('input');
+  const part = (suffix) => root.querySelector(`#${input.id}-${suffix}`);
+  const toggle = part('toggle');
+  const clear = part('clear');
+  const popup = part('popup');
+  const list = part('matches');
+  const empty = part('empty');
+  const refine = part('refine');
+  const count = part('count');
   let choices = new Map();
   let matches = [];
   let selected;
@@ -83,7 +84,7 @@ export function createCompetitorPicker(root, onChange) {
     matches = results.slice(0, maxOptions);
     list.replaceChildren(...matches.map(({ key, result, meta, raceLabel, courseLabel }) => {
       const option = document.createElement('li');
-      option.id = `competitor-option-${key}`;
+      option.id = `${input.id}-option-${key}`;
       option.dataset.key = key;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
@@ -95,7 +96,8 @@ export function createCompetitorPicker(root, onChange) {
       const race = document.createElement('span');
       race.className = 'competitor-option-meta';
       race.textContent = [raceLabel, courseLabel].filter(Boolean).join(' · ');
-      option.append(name, detail, race);
+      option.append(name, detail);
+      if (race.textContent) option.append(race);
       return option;
     }));
     empty.hidden = matches.length > 0;

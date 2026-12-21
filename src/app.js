@@ -1,5 +1,6 @@
 import { compareLabels, courseFormat, datasetCompetitors, divisionLabel, eventDepth, eventsInGroups, eventsWithCourse, rankAthletes, seasonAthletes, timeInMillis } from './analysis.js';
 import { createCompetitorPicker } from './competitor-picker.js';
+import { createHistory } from './history.js';
 import { readViewState, writeViewState } from './view-state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +40,7 @@ let includeUnrecorded = false;
 let view = 'rankings';
 let page = 1;
 let loadVersion = 0;
+const historyView = createHistory({ element, distanceLabel, categoryFinishLabel, updateNav });
 const competitorPicker = createCompetitorPicker($('competitor-picker'), (choice) => {
   competitorKey = choice?.key ?? '';
   if (!choice?.program.course) matchCourse = includeUnrecorded = false;
@@ -71,7 +73,7 @@ function urlFor(targetView, targetYear) {
   const url = new URL(location.href);
   if (targetYear) url.searchParams.set('year', targetYear);
   else url.searchParams.delete('year');
-  if (targetView === 'depth') url.searchParams.set('view', 'depth');
+  if (targetView !== 'rankings') url.searchParams.set('view', targetView);
   else url.searchParams.delete('view');
   url.hash = '';
   return url;
@@ -79,7 +81,7 @@ function urlFor(targetView, targetYear) {
 
 function updateNav() {
   for (const link of nav) {
-    link.href = urlFor(link.dataset.view, requestedYear ?? new URL(location.href).searchParams.get('year'));
+    link.href = urlFor(link.dataset.view, view === 'history' || !requestedYear ? new URL(location.href).searchParams.get('year') : requestedYear);
     if (link.dataset.view === view) {
       link.setAttribute('aria-current', 'page');
       const heading = $('view-heading');
@@ -89,8 +91,9 @@ function updateNav() {
 }
 
 function navigate(targetView, targetYear) {
+  if (view === 'history') targetYear = new URL(location.href).searchParams.get('year');
   const url = urlFor(targetView, targetYear);
-  if (targetYear !== requestedYear) {
+  if (view !== 'history' && targetYear !== requestedYear) {
     for (const key of ['regions', 'races', 'event', 'page']) url.searchParams.delete(key);
   }
   if (url.href !== location.href) history.pushState(null, '', url);
@@ -99,8 +102,8 @@ function navigate(targetView, targetYear) {
 
 function syncLocation(restore = false) {
   const params = new URL(location.href).searchParams;
-  view = params.get('view') === 'depth' ? 'depth' : 'rankings';
-  const yearParam = params.get('year');
+  view = nav.find((link) => link.dataset.view === params.get('view'))?.dataset.view ?? 'rankings';
+  const yearParam = view === 'history' ? allYears : params.get('year');
   const available = yearParam === allYears || years?.includes(yearParam);
   const targetYear = years && (available ? yearParam : years[0]);
   const changedYear = targetYear !== requestedYear;
@@ -212,27 +215,32 @@ async function loadYear(targetYear) {
     restoreFilters();
     const noticeFocused = $('notice').contains(document.activeElement);
     setNotice('');
-    if (noticeFocused) $('year').focus({ preventScroll: true });
+    if (noticeFocused) $(view === 'history' ? 'main' : 'year').focus({ preventScroll: true });
     renderCoverage();
     render();
   } catch (error) {
     if (version !== loadVersion) return;
     console.error(error);
-    setNotice(`Could not load results for ${period}.${previous} Try again or select another year.`, true);
+    setNotice(`Could not load results for ${period}.${previous} Try again.`, true);
   }
 }
 
 function render() {
+  const inHistory = view === 'history';
+  $('year').parentElement.hidden = inHistory;
+  $('history').hidden = !inHistory || year !== allYears;
   $('view-intro').hidden = !season;
   $('rank-intro').hidden = view !== 'rankings';
   $('depth-intro').hidden = view !== 'depth';
-  $('race-scope').hidden = !season;
+  $('race-scope').hidden = !season || inHistory;
   $('race-filter').hidden = view !== 'rankings';
   $('rankings').hidden = !season || view !== 'rankings';
   $('depth').hidden = !season || view !== 'depth';
   $('coverage').hidden = !season;
   if (season) {
-    if (view === 'depth') renderDepth();
+    if (inHistory) {
+      if (year === allYears) historyView.render(season);
+    } else if (view === 'depth') renderDepth();
     else renderRanks();
   }
 }
@@ -674,7 +682,10 @@ function raceItem(result, program, event, comparison) {
   return item;
 }
 
-function showDetail(title, meta, items, tieBreak = null) {
+function showDetail(id, title, meta, items, tieBreak = null) {
+  const url = urlFor('history', year);
+  url.searchParams.set('athlete', id);
+  $('detail-history').href = url;
   $('detail-title').textContent = title;
   $('detail-meta').textContent = meta;
   $('detail-rank-reason').hidden = !tieBreak;
@@ -687,7 +698,7 @@ function showDetail(title, meta, items, tieBreak = null) {
 function showAthlete(athlete) {
   const meta = [athlete.nation || athlete.noc || 'Nation unknown', countLabel(athlete.finishes, 'ranked finish', 'ranked finishes')];
   const items = athlete.history.map((result) => raceItem(result, result.program, eventById.get(result.program.event)));
-  showDetail(athlete.name, meta.join(' · '), items, athlete.tieBreak);
+  showDetail(athlete.id, athlete.name, meta.join(' · '), items, athlete.tieBreak);
 }
 
 function depthPlaceLabel(place, { total, division, hypothetical }) {
@@ -699,7 +710,7 @@ function depthPlaceLabel(place, { total, division, hypothetical }) {
 
 function showDepthResult(result, program, event, label) {
   const comparison = `${label[0].toUpperCase()}${label.slice(1)}.`;
-  showDetail(result.name, result.nation || result.noc || 'Nation unknown', [raceItem(result, program, event, comparison)]);
+  showDetail(result.id, result.name, result.nation || result.noc || 'Nation unknown', [raceItem(result, program, event, comparison)]);
 }
 
 for (const link of nav) {
