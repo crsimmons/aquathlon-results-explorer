@@ -3,3 +3,4 @@
 .cloudflare/
 /.envrc
 __pycache__/
+docs/
