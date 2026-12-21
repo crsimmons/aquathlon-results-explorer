@@ -70,7 +70,8 @@ a { color: var(--accent); text-underline-offset: .22em; }
 
 .masthead, .view-bar { background: var(--paper); border-bottom: 1px solid var(--line); }
 .masthead-inner { min-height: 3.875rem; padding-block: .45rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.brand { min-width: 0; font-weight: 700; line-height: 1.2; }
+.brand:hover { text-decoration: underline; }
+.brand { color: var(--ink); text-decoration: none; min-width: 0; font-weight: 700; line-height: 1.2; }
 .header-controls, .season { display: flex; align-items: center; gap: .65rem; }
 .header-controls { gap: 1rem; }
 
