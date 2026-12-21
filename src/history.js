@@ -22,7 +22,7 @@ export function athleteIndex(data) {
   return athletes;
 }
 
-export function historyRows(athletes, format = '') {
+export function historyRows(athletes, format = '', shared = false) {
   const events = new Map();
   athletes.forEach(({ entries }, index) => {
     for (const entry of entries) {
@@ -32,8 +32,21 @@ export function historyRows(athletes, format = '') {
       events.get(event.id).sides[index].push(entry);
     }
   });
-  return [...events.values()]
+  return [...events.values()].filter(({ sides }) => !shared || sides.every((side) => side.length))
     .sort((a, b) => compareLabels(b.event.date ?? b.event.year, a.event.date ?? a.event.year));
+}
+
+export function raceGap([left, right]) {
+  if (!left.length || !right.length) return 'No shared result';
+  if (left.length !== 1 || right.length !== 1) return 'Multiple results';
+  const [a] = left;
+  const [b] = right;
+  if (timeOf(a) === null || timeOf(b) === null) return 'No timed pair';
+  if (!a.program.course || !b.program.course) return 'Distances unknown';
+  if (formatOf(a) !== formatOf(b)) return 'Different courses';
+  if (!a.program.courseDate || !b.program.courseDate) return 'Date unknown';
+  if (a.program.courseDate !== b.program.courseDate) return 'Different dates';
+  return timeOf(a) - timeOf(b);
 }
 
 // Compare to the preceding timed finish of the same format, never to a
@@ -83,16 +96,20 @@ export function createHistory({ element, distanceLabel, categoryFinishLabel, upd
   let index;
   let selected = [];
   const course = $('history-course');
-  const pickers = ['Athlete'].map((label, i) => addPicker(`person${i}`, label, (choice) => {
+  const shared = $('shared');
+  const pickers = ['Athlete', 'Compare with (optional)'].map((label, i) => addPicker(`person${i}`, label, (choice) => {
     selected[i] = choice;
     selected = selected.filter(Boolean);
+    if (!choice && i === 0) $('person0').focus({ preventScroll: true });
+    shared.checked = false;
     update('');
     save();
   }));
 
   function save() {
     const url = new URL(location.href);
-    for (const [key, value] of [['athlete', selected[0]?.key], ['course', course.value]]) {
+    for (const [key, value] of [['athlete', selected[0]?.key], ['rival', selected[1]?.key],
+      ['shared', shared.checked && '1'], ['course', course.value]]) {
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
     }
@@ -103,8 +120,10 @@ export function createHistory({ element, distanceLabel, categoryFinishLabel, upd
   function update(format) {
     pickers.forEach((picker, i) => {
       const choices = new Map(index);
+      choices.delete(selected[1 - i]?.key);
       picker.setChoices(choices, selected[i]);
     });
+    $('person1').disabled = $('person1-toggle').disabled = !selected.length;
     const formats = new Map();
     for (const { entries } of selected) {
       for (const entry of entries) {
@@ -114,27 +133,30 @@ export function createHistory({ element, distanceLabel, categoryFinishLabel, upd
     course.replaceChildren(new Option('All courses', ''), ...[...formats].map(([value, label]) => new Option(label, value)));
     course.value = formats.has(format) ? format : '';
     $('history-course-label').hidden = formats.size < 2;
+    $('shared-filter').hidden = selected.length !== 2;
     draw();
   }
 
   function draw() {
     const container = $('history-results');
     container.replaceChildren();
-    const rows = historyRows(selected, course.value);
+    const rows = historyRows(selected, course.value, shared.checked);
+    const pair = selected.length === 2;
     const status = $('history-status');
     status.textContent = '';
     if (!selected.length) return;
     if (!rows.length) {
-      status.textContent = 'Choose another course.';
+      status.textContent = 'No shared events here. Show all entries or choose another course.';
       return;
     }
     const years = new Set(rows.map(({ event }) => event.year));
     status.textContent = `${rows.length} event${rows.length === 1 ? '' : 's'} · ${years.size} year${years.size === 1 ? '' : 's'}`;
     const names = selected.map(({ result }) => result.name);
-    const changes = previousFinishes(rows);
+    if (pair && names[0] === names[1]) selected.forEach(({ key }, i) => names[i] += ` (#${key})`);
+    const changes = pair ? null : previousFinishes(rows);
     const heading = element('div', undefined, 'history-row history-head');
-    for (const label of ['Race', ...names, ...(changes.size ? ['Change at same distances'] : [])]) heading.append(element('strong', label));
-    container.className = changes.size ? 'with-changes' : '';
+    for (const label of ['Race', ...names, ...(pair ? ['Time gap'] : changes.size ? ['Change at same distances'] : [])]) heading.append(element('strong', label));
+    container.className = pair ? 'paired' : changes.size ? 'with-changes' : '';
     container.append(heading);
     for (const item of rows) {
       const { event, sides } = item;
@@ -157,7 +179,11 @@ export function createHistory({ element, distanceLabel, categoryFinishLabel, upd
         }
         row.append(cell);
       });
-      if (changes.has(item)) {
+      if (pair) {
+        const gap = raceGap(sides);
+        const label = typeof gap === 'string' ? gap : gap === 0 ? 'Tie' : `${names[gap < 0 ? 0 : 1]} faster by ${duration(Math.abs(gap))}`;
+        row.append(element('div', label, 'history-gap'));
+      } else if (changes.has(item)) {
         const { ms, event: prior } = changes.get(item);
         const difference = ms === 0 ? 'Same time' : `${duration(Math.abs(ms))} ${ms < 0 ? 'faster' : 'slower'}`;
         const cell = element('div', difference, 'history-gap');
@@ -168,13 +194,14 @@ export function createHistory({ element, distanceLabel, categoryFinishLabel, upd
     }
   }
 
-  course.addEventListener('change', () => { draw(); save(); });
+  for (const control of [course, shared]) control.addEventListener('change', () => { draw(); save(); });
   return {
     render(data) {
       index ??= athleteIndex(data);
       const params = new URL(location.href).searchParams;
-      const ids = [...new Set(['athlete'].map((key) => params.get(key)).filter(Boolean))];
+      const ids = [...new Set(['athlete', 'rival'].map((key) => params.get(key)).filter(Boolean))];
       selected = ids.map((id) => index.get(id)).filter(Boolean);
+      shared.checked = selected.length === 2 && params.get('shared') === '1';
       $('history-pickers').hidden = false;
       update(params.get('course'));
       if (ids.length !== selected.length) $('history-status').append(' A linked athlete was not found.');

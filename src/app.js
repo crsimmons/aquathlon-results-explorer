@@ -685,6 +685,8 @@ function raceItem(result, program, event, comparison) {
 function showDetail(id, title, meta, items, tieBreak = null) {
   const url = urlFor('history', year);
   url.searchParams.set('athlete', id);
+  url.searchParams.delete('rival');
+  url.searchParams.delete('shared');
   $('detail-history').href = url;
   $('detail-title').textContent = title;
   $('detail-meta').textContent = meta;
