@@ -189,6 +189,8 @@ tbody tr > * { border-top: 1px solid var(--rule); }
 .competitor-status { margin-top: .35rem; max-width: 80ch; overflow-wrap: anywhere; }
 #competitor-status { display: grid; gap: .35rem; margin-block: .75rem; }
 #competitor-status strong { color: var(--ink); }
+#course-mode { max-width: 100%; }
+.course-filter label { flex-wrap: wrap; max-width: 100%; }
 .course-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .75rem; margin-top: .2rem; }
 .course-filter label { font-size: 1rem; }
 .course-filter-count { color: var(--muted); font-size: .875rem; }

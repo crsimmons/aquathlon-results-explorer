@@ -191,7 +191,7 @@ test('compares by time within an event, course, and selected field; preserves mi
     program(7, [result(11, 1, '00:18:00')], { prog_date: null }),
   );
   const groups = eventDepth(season, 100);
-  assert.equal(groups.length, 4);
+  assert.equal(groups.length, 5);
   const main = groups.find((group) => group.fieldSize === 4);
   assert.equal(main.placed, 5);
   assert.deepEqual(main.categories[0].top.map((rows) => rows.map((row) => row.overall)), [[2], [2], [null], []]);
@@ -200,9 +200,10 @@ test('compares by time within an event, course, and selected field; preserves mi
   assert.equal(female.categories[0].top[0][0].overall, 1);
   assert.equal(female.categories[0].hypothetical, false);
   const unverified = groups.find((group) => !group.course);
-  assert.equal(unverified.fieldSize, 0);
-  assert.equal(unverified.categories.length, 2);
-  assert.equal(unverified.categories[0].top[0][0].overall, null);
+  assert.equal(unverified.fieldSize, 1);
+  assert.equal(unverified.categories.length, 1);
+  assert.equal(unverified.categories[0].top[0][0].overall, 1);
+  assert.equal(groups.find((group) => !group.date).fieldSize, 0);
 });
 
 test('keeps displayed age groups independent from the reference field', () => {
@@ -287,7 +288,7 @@ test('keeps each source result selectable and compares its exact time across rac
     assert.equal(group.fieldSize, fieldSize);
     assert.deepEqual(group.categories[0].competitorPlace, { actual: false, place, fieldSize, tied });
   }
-  assert.equal(eventDepth(target, 200).find(({ course }) => !course).fieldSize, 0);
+  assert.equal(eventDepth(target, 200).find(({ course }) => !course).fieldSize, 1);
   assert.equal(eventDepth(target, 300, { competitor })[0].overlay.overall, 1);
   assert.equal(eventDepth(target, 400, { competitor })[0].overlay.overall, null);
   const [againstOpen] = eventDepth(target, 200, { competitor, field: 'open' });

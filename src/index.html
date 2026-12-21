@@ -151,8 +151,13 @@
       </details>
       <p id="competitor-status" class="competitor-status" role="status" hidden></p>
       <div id="course-filter" class="checkbox-options course-filter" hidden>
-        <label><input id="match-course" type="checkbox" aria-controls="event depth-results"> Match race format and distances</label>
-        <label id="include-unrecorded-filter" hidden><input id="include-unrecorded" type="checkbox" aria-controls="event depth-results"> Include races without recorded distances</label>
+        <label>Target courses
+          <select id="course-mode">
+            <option value="">All courses</option>
+            <option value="match">Same format and distances</option>
+            <option value="unknown">Same or unlisted distances</option>
+          </select>
+        </label>
         <p id="course-filter-count" class="course-filter-count" role="status"></p>
       </div>
       <div id="depth-results"></div>
@@ -160,7 +165,7 @@
         <summary>How overall places are calculated</summary>
         <p>Overall place is calculated from valid age-group finish times, not official overall placings. Fields are grouped by recorded date and course. Equal times share a place.</p>
         <p>A time from outside the field is ranked as if added on its own. A time slower than every finisher places just after the last one.</p>
-        <p>A time from another event is compared as recorded, with no adjustment for course distance or conditions. When a competitor’s time is selected, results with an unrecorded course or date can be compared in a separate field.</p>
+        <p>A time from another event is compared as recorded, with no adjustment for course distance or conditions. When distances are missing, times from the same race date are ranked separately. These raw times may cover different courses.</p>
         <p>The shaded span runs from the fastest to the slowest timed finisher among the category’s top four.</p>
       </details>
     </div>

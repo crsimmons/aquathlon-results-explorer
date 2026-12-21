@@ -147,15 +147,15 @@ export function eventDepth(season, eventId, { categories = '', field = '', compe
   const groups = new Map();
   for (const program of season.programs) {
     if (program.event !== eventId || !courseInScope(program.course, format, includeUnrecorded)) continue;
-    // With a format filter, show a known format even when its date is missing. Do not group it with unknown distances.
-    const course = program.course && (program.courseDate || format) ? program.course : null;
-    const key = course ? JSON.stringify([program.courseDate, course]) : 'unknown';
-    if (!groups.has(key)) groups.set(key, { course, date: course ? program.courseDate : null, programs: [] });
+    const course = program.course;
+    const date = program.courseDate;
+    const key = JSON.stringify([date, course]);
+    if (!groups.has(key)) groups.set(key, { course, date, programs: [] });
     groups.get(key).programs.push(program);
   }
   const crossRace = Boolean(competitor && competitor.program.event !== eventId);
   const competitorTime = competitor && competitor.result.place !== null ? timeInMillis(competitor.result.time) : null;
-  const byDate = (a, b) => compareLabels(a.date ?? 'unknown', b.date ?? 'unknown');
+  const byDate = (a, b) => Number(!a.course) - Number(!b.course) || compareLabels(a.date ?? 'unknown', b.date ?? 'unknown');
   return [...groups.values()].sort(byDate).flatMap((group) => {
     const shown = group.programs.filter((program) => !categories || program.division === categories);
     if (!shown.length) return [];
@@ -166,8 +166,8 @@ export function eventDepth(season, eventId, { categories = '', field = '', compe
     const actualProgram = crossRace ? undefined : group.programs.find(({ id }) => id === competitor?.program.id);
     const compareCompetitor = crossRace || Boolean(actualProgram);
     const selectedTime = compareCompetitor ? competitorTime : null;
-    // A selected time can be compared against unverified results in a separate raw-time field.
-    const timed = (group.course && group.date) || selectedTime !== null ? timedFinishes(placed) : [];
+    // Keep unlisted distances separate, but allow a raw-time ranking on a known race day.
+    const timed = group.date || selectedTime !== null ? timedFinishes(placed) : [];
     const overlay = compareCompetitor ? {
       overall: placeAgainst(selectedTime, timed),
       hypothetical: crossRace || (!!field && competitor.program.division !== field),
